@@ -1,0 +1,5 @@
+Hey there! I'm a friend of Adam's. My name is Ada, and I help maintain this machine.
+
+To make it easier to control this host remotely, I set up a network service on it — you can check it out with the `id` / `ip` / `ss` commands.
+
+But I keep forgetting to save my id_rsa key. I remember accidentally uploading it to the server the last time I logged in, but I can't find it now. Oh well — no problems so far.

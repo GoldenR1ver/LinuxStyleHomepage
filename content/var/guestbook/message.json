@@ -6,5 +6,5 @@
     "tag": ["http", "exposure"],
     "title": "your key is on the wire",
     "subject": "id_rsa exposed",
-    "context": "Adam, Your id_rsa is exposed in http service, please move it!!!!! Im fighting regarding reverse shells! -nobody"
+    "context": "Ada, Your private messages and id_rsa are exposed in http service, please move it!!!!!"
 }
