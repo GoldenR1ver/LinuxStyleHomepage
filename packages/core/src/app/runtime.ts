@@ -3,6 +3,8 @@ import type { SiteConfig } from '../config/site'
 import type { SessionHost } from '../mux/mux'
 import type { Mailer } from '../remote/mail'
 import type { Outbox } from '../remote/outbox'
+import type { DeviceStore } from './devices'
+import type { SocketTable } from '../net/socket'
 
 export interface Proc {
   pid: number
@@ -25,4 +27,11 @@ export interface Runtime {
   persist: () => Promise<void>
   procs: () => Proc[]
   mux: SessionHost | null
+  /** Devices attached in this session, shared by every pane. */
+  devices: DeviceStore
+  /**
+   * Sockets in this page. Shared by every pane, which is the whole point: a
+   * listener in one pane and a `/dev/tcp` redirect in another are one channel.
+   */
+  net: SocketTable
 }

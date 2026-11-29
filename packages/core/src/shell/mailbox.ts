@@ -5,12 +5,13 @@ import { clipText, MAIL_BODY_MAX, MAIL_ITEM_MAX, MAIL_LETTER_MAX, type MailDraft
 import type { ShellCtx } from './context'
 
 /**
- * The work tree is this browser's guestbook files and this user's scratch.
- * Published pages can be mentioned. Their bytes are not attached.
+ * The work tree is this user's home, this browser's older guestbook files, and
+ * the user's scratch. Published pages can be mentioned. Their bytes are not
+ * attached.
  */
-/** Every root a letter may read from: the guestbook, this home, and scratch. */
+/** Every root a letter may read from: this home, the old guestbook, and scratch. */
 function worktreeRoots(user: User): string[] {
-  return ['/var/guestbook', user.home, `/tmp/${user.name}`].filter(Boolean)
+  return [user.home, '/var/guestbook', `/tmp/${user.name}`].filter(Boolean)
 }
 
 export function isWorktreePath(user: User, path: string): boolean {
@@ -83,7 +84,7 @@ export function stageWorktree(ctx: ShellCtx, stdin: string): { lines: string; er
   if (!paths.length && !stdin.trim()) {
     return {
       lines: '',
-      error: `mail: work tree is empty. Write /var/guestbook/name.txt or /tmp/${ctx.user.name}/name.txt.\n`,
+      error: `mail: work tree is empty. Write a note in ${ctx.user.home} or /tmp/${ctx.user.name}.\n`,
     }
   }
   for (const path of paths) {

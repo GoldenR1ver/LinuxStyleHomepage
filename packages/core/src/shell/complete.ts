@@ -1,10 +1,13 @@
 import { commandNames } from './commands'
 import type { ShellCtx } from './context'
+import { DEVICE_NAMES } from '../kernel/dev'
 import { resolve } from '../kernel/path'
 
 /** First argument of a subcommand-style command. Paths still complete after it. */
 const SUBCOMMANDS: Record<string, string[]> = {
   mail: ['status', 'add', 'reset', 'push', '-m', '-A', '--all'],
+  mount: [...DEVICE_NAMES],
+  umount: [...DEVICE_NAMES],
 }
 
 /** Commands whose argument is the name of a function in this pane. */

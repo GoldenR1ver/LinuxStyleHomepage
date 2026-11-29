@@ -17,6 +17,7 @@ interface ManifestEntry {
   gid: string
   encoding: 'utf8' | 'binary'
   text?: string
+  script?: string
   url: string
 }
 
@@ -48,6 +49,7 @@ export async function loadImage(): Promise<Map<string, Node>> {
       encoding: file.encoding,
       // The same id keeps a replaced picture from showing the cached original.
       url: `${base}${file.url}${version}`,
+      script: file.script,
       size: file.size,
       mtime: file.mtime,
       mode: file.mode,

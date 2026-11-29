@@ -1,0 +1,38 @@
+#!/bin/sh
+# tour — a short walk through this machine.
+#
+# This file is a script: every line below is exactly what you would type at the
+# prompt, which is the point. Read it with `cat /usr/local/bin/tour`, change a
+# line, and run it again.
+
+echo "Welcome aboard."
+echo
+
+banner -a HOME
+echo
+
+frame "who, and where"
+uname -a
+id
+pwd
+echo
+
+frame "what this machine keeps"
+df -h
+echo
+
+frame "the devices you can plug in"
+ls /dev
+mount -l
+echo
+
+frame "where to go next"
+echo "  index                    the map of wherever you are"
+echo "  cd ../owner              my content"
+echo "  cat about.txt            the guide in your own home"
+echo "  man mail                 how to leave a note"
+echo "  help                     everything else"
+echo
+
+anim type -r 120 "That is the tour. The source is /usr/local/bin/tour."
+echo

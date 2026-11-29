@@ -446,5 +446,53 @@ function createAccount(fs: VirtualFS, name: string, uid: number, groups: GroupEn
   // price of one file holding both.
   fs.markEphemeral('/etc/shadow')
   fs.markEphemeral(account.home)
-  return toUser(account, [...groups, { name, gid: uid, members: [name] }])
+  const user = toUser(account, [...groups, { name, gid: uid, members: [name] }])
+  seedHome(fs, user)
+  return user
+}
+
+/**
+ * `/etc/skel`: what a brand-new home starts with, the way `useradd -m` copies
+ * the skeleton.
+ *
+ * This is how a visitor knows where they are. The files are ordinary text, so a
+ * guest can edit or delete them, and they are written as the new account rather
+ * than as root so a guest never inherits a file it cannot remove. A missing
+ * skeleton is not an error: the account still works, it just starts empty.
+ */
+export function seedHome(fs: VirtualFS, user: User): string[] {
+  const skel = '/etc/skel'
+  let names: string[]
+  try {
+    names = fs.readdir(ROOT, skel)
+  } catch {
+    return []
+  }
+  const placed: string[] = []
+  fs.begin()
+  try {
+    for (const name of names) {
+      const from = `${skel}/${name}`
+      const to = `${user.home}/${name}`
+      const stat = fs.stat(ROOT, from)
+      if (fs.exists(ROOT, to)) continue
+      if (stat.type === 'dir') {
+        fs.mkdir(ROOT, to, { parents: true })
+        fs.chown(ROOT, to, user.name, user.name)
+        placed.push(to)
+        continue
+      }
+      const node = fs.read(ROOT, from)
+      if (node.encoding !== 'utf8') continue
+      fs.write(ROOT, to, node.content)
+      fs.chmod(ROOT, to, 0o644)
+      fs.chown(ROOT, to, user.name, user.name)
+      placed.push(to)
+    }
+    fs.finish()
+  } catch {
+    if (fs.inTx()) fs.abort()
+    return []
+  }
+  return placed
 }

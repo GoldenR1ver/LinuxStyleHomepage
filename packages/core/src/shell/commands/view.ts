@@ -1,7 +1,8 @@
-import { dirname } from '../../kernel/path'
+import { dirname, resolve } from '../../kernel/path'
 import { FsError } from '../../kernel/vfs'
 import { stripLinks } from '../../kernel/text'
 import { renderMarkdown } from '../markdown'
+import type { ShellCtx } from '../context'
 import type { CommandSpec } from './types'
 import { errorMessage, resolvePath } from './helpers'
 
@@ -26,11 +27,35 @@ Normal
   :s/old/new/g :%s     substitute
   :set number          line numbers
 
-Ctrl-b is still the pane prefix. A guest can write only under /tmp and the guestbook.
+Ctrl-b is still the pane prefix. A guest can write only in their own home and /tmp.
 `
 
-export const viewCommands: CommandSpec[] = [
-  {
+/**
+ * Resolve an image reference in a rendered page to a URL the browser can load.
+ *
+ * Only a path inside this site is allowed: an off-site URL would be a request
+ * the reader did not make, which is the same rule that keeps a theme from
+ * naming one. A page and a picture must be files this machine serves.
+ */
+function imageResolver(ctx: ShellCtx, base: string): (src: string) => string | null {
+  return (src: string) => {
+    if (!src || /^(?:[a-z]+:|\/\/)/i.test(src) || src.startsWith('#')) return null
+    let path: string
+    try {
+      path = src.startsWith('/') ? src : resolve(base, decodeURI(src))
+    } catch {
+      return null
+    }
+    try {
+      const node = ctx.rt.fs.read(ctx.user, path)
+      return node.encoding === 'binary' ? (node.url ?? null) : null
+    } catch {
+      return null
+    }
+  }
+}
+
+export const viewCommands: CommandSpec[] = [  {
     name: 'vim',
     group: 'site',
     summary: 'edit a file',
@@ -64,10 +89,12 @@ export const viewCommands: CommandSpec[] = [
       const name = args[0] ?? ''
       if (!/\.md$|\.markdown$/i.test(name)) return { code: 1, stderr: `md: ${name}: not a markdown file\n` }
       const path = resolvePath(ctx, name)
+      const base = dirname(path)
       try {
         const node = ctx.rt.fs.read(ctx.user, path)
         if (node.encoding !== 'utf8') return { code: 1, stderr: `md: ${name}: binary file\n` }
-        return { code: 0, stage: { kind: 'md', title: path, text: renderMarkdown(stripLinks(node.content)), base: dirname(path) } }
+        const text = renderMarkdown(stripLinks(node.content), { image: imageResolver(ctx, base) })
+        return { code: 0, stage: { kind: 'md', title: path, text, base } }
       } catch (err) {
         return { code: 1, stderr: `md: ${name}: ${errorMessage(err)}\n` }
       }

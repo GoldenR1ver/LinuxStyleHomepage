@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { contentPlugin } from './vite/content'
+import { themePlugin } from './vite/themes'
 
 const REPO = fileURLToPath(new URL('.', import.meta.url))
 
@@ -23,7 +24,7 @@ export default defineConfig({
       '@home/core': resolve(REPO, 'packages/core/src'),
     },
   },
-  plugins: [contentPlugin(resolve(REPO, 'content'))],
+  plugins: [contentPlugin(resolve(REPO, 'content')), themePlugin(resolve(REPO, 'packages/web/src/ui/themes'))],
   build: {
     outDir: resolve(REPO, 'dist'),
     emptyOutDir: true,

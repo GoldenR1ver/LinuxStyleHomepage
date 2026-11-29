@@ -1,0 +1,24 @@
+#!/bin/sh
+# rain — a screen of falling characters.
+#
+# Each line is one region with a shorter stagger, so the block does not appear
+# all at once. There is no sleep and no loop: the pane does the timing, which
+# is why this works in a shell that prints a command's whole output at once.
+
+echo
+anim fade -r 160 "  0 1 0 0 1 1 0 1 0 1 0 0 1 0 1 0 0 1 1 0 1 0 0 1 0 1 0 1 1 0 0 1 0 1 0 1"
+anim fade -r 150 "  1 0 0 1 0 1 1 0 1 0 1 0 0 1 1 0 1 0 1 0 0 1 0 0 1 0 1 1 0 0 1 0 1 1 0 0"
+anim fade -r 140 "  0 0 1 1 0 0 1 0 1 1 0 0 1 0 0 1 1 0 0 1 0 1 0 1 0 0 1 0 1 1 0 0 1 0 0 1"
+anim fade -r 130 "  . 1 . . 1 1 . 1 . 1 . . 1 . 1 . . 1 1 . 1 . . 1 . 1 . 1 1 . . 1 . 1 . 1"
+anim fade -r 120 "  1 . 1 1 . . 1 . 1 . 1 1 . . 1 . 1 1 . . 1 . 1 . 1 . . 1 1 . 1 . . 1 . 1"
+anim fade -r 110 "  . . 1 . 1 . . 1 1 . 1 . . 1 . 1 . 1 1 . . 1 . 1 . 1 . 1 . . 1 . 1 1 ."
+anim fade -r 100 "  1 1 . 1 . 1 . . 1 . 1 1 . . 1 1 . 1 . . 1 . 1 . . 1 1 . 1 . 1 . 1 1 . ."
+anim fade -r 90 "  . 1 . . 1 1 . 1 . 1 . . 1 . 1 . . 1 1 . 1 . . 1 . 1 . 1 1 . . 1 . 1 . 1"
+anim fade -r 80 "  0 . 0 0 . . 0 . 0 . 0 0 . . 0 . 0 0 . . 0 . 0 . 0 . . 0 0 . 0 . . 0 . 0"
+anim fade -r 70 "  . . 0 . 0 . . 0 0 . 0 . . 0 . 0 . 0 0 . . 0 . 0 . 0 . 0 . . 0 . 0 0 ."
+anim fade -r 60 "  1 0 . 0 . 0 . . 0 . 0 0 . . 0 0 . 0 . . 0 . 0 . . 0 0 . 0 . 0 . 0 0 . ."
+anim fade -r 50 "  . 0 . . 0 0 . 0 . 0 . . 0 . 0 . . 0 0 . 0 . . 0 . 0 . 0 0 . . 0 . 0 . 0"
+anim fade -r 40 "  the rain keeps falling; the terminal keeps its silence."
+echo
+echo "  Change a digit in /usr/local/bin/rain and the weather changes."
+echo

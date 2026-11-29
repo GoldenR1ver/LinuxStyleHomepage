@@ -1,6 +1,16 @@
 /** Render a subset of Markdown to HTML. Text is escaped before tags are added. */
 
-export function renderMarkdown(source: string): string {
+export interface MarkdownOptions {
+  /**
+   * Resolve an image path to a URL the browser may load, or null to drop the
+   * image. The renderer is pure, so it cannot read the filesystem itself: the
+   * caller decides what an image path means, which is also where the "site
+   * only, never off-site" rule lives.
+   */
+  image?: (src: string) => string | null
+}
+
+export function renderMarkdown(source: string, options: MarkdownOptions = {}): string {
   const lines = source.replace(/\r\n/g, '\n').split('\n')
   const blocks: string[] = []
   let index = 0
@@ -23,7 +33,7 @@ export function renderMarkdown(source: string): string {
     }
     if (/^#{1,6}\s+/.test(line)) {
       const level = /^#+/.exec(line)?.[0].length ?? 1
-      blocks.push(`<h${level}>${inline(line.replace(/^#{1,6}\s+/, ''))}</h${level}>`)
+      blocks.push(`<h${level}>${inline(line.replace(/^#{1,6}\s+/, ''), options)}</h${level}>`)
       index += 1
       continue
     }
@@ -38,7 +48,7 @@ export function renderMarkdown(source: string): string {
         body.push((lines[index] ?? '').replace(/^>\s?/, ''))
         index += 1
       }
-      blocks.push(`<blockquote>${body.map((item) => `<p>${inline(item)}</p>`).join('')}</blockquote>`)
+      blocks.push(`<blockquote>${body.map((item) => `<p>${inline(item, options)}</p>`).join('')}</blockquote>`)
       continue
     }
     if (isTable(lines, index)) {
@@ -50,8 +60,8 @@ export function renderMarkdown(source: string): string {
       const head = rows[0] ?? []
       const body = rows.slice(1)
       blocks.push(
-        `<table><thead><tr>${head.map((cell) => `<th>${inline(cell)}</th>`).join('')}</tr></thead><tbody>${body
-          .map((row) => `<tr>${row.map((cell) => `<td>${inline(cell)}</td>`).join('')}</tr>`)
+        `<table><thead><tr>${head.map((cell) => `<th>${inline(cell, options)}</th>`).join('')}</tr></thead><tbody>${body
+          .map((row) => `<tr>${row.map((cell) => `<td>${inline(cell, options)}</td>`).join('')}</tr>`)
           .join('')}</tbody></table>`,
       )
       continue
@@ -59,7 +69,7 @@ export function renderMarkdown(source: string): string {
     if (/^\s*[-*]\s+/.test(line)) {
       const items: string[] = []
       while (index < lines.length && /^\s*[-*]\s+/.test(lines[index] ?? '')) {
-        items.push(inline((lines[index] ?? '').replace(/^\s*[-*]\s+/, '')))
+        items.push(inline((lines[index] ?? '').replace(/^\s*[-*]\s+/, ''), options))
         index += 1
       }
       blocks.push(`<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`)
@@ -68,7 +78,7 @@ export function renderMarkdown(source: string): string {
     if (/^\s*\d+[.)]\s+/.test(line)) {
       const items: string[] = []
       while (index < lines.length && /^\s*\d+[.)]\s+/.test(lines[index] ?? '')) {
-        items.push(inline((lines[index] ?? '').replace(/^\s*\d+[.)]\s+/, '')))
+        items.push(inline((lines[index] ?? '').replace(/^\s*\d+[.)]\s+/, ''), options))
         index += 1
       }
       blocks.push(`<ol>${items.map((item) => `<li>${item}</li>`).join('')}</ol>`)
@@ -79,7 +89,7 @@ export function renderMarkdown(source: string): string {
       para.push(lines[index] ?? '')
       index += 1
     }
-    blocks.push(`<p>${inline(para.join(' '))}</p>`)
+    blocks.push(`<p>${inline(para.join(' '), options)}</p>`)
   }
   return `<article class="stage-doc">${blocks.join('')}</article>`
 }
@@ -109,10 +119,23 @@ function splitRow(line: string): string[] {
   return trimmed.split('|').map((cell) => cell.trim())
 }
 
-function inline(source: string): string {
+function inline(source: string, options: MarkdownOptions = {}): string {
   let html = ''
   let index = 0
   while (index < source.length) {
+    // An image is checked before a link: `![a](b)` would otherwise render as a
+    // literal `!` followed by a link.
+    const image = /^!\[([^\]]*)\]\(([^)\s]+)\)/.exec(source.slice(index))
+    if (image) {
+      const url = options.image?.(image[2] ?? '') ?? null
+      const alt = escapeHtml(image[1] ?? '')
+      // A path the caller will not resolve becomes its alt text, never a broken
+      // frame and never a request to another host. No lazy loading: a reader who
+      // ran `md` asked for the page, so its pictures come with it.
+      html += url ? `<img src="${escapeHtml(url)}" alt="${alt}">` : alt
+      index += image[0].length
+      continue
+    }
     if (source.startsWith('`', index)) {
       const end = source.indexOf('`', index + 1)
       if (end > index) {
@@ -124,19 +147,19 @@ function inline(source: string): string {
     const link = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(source.slice(index))
     if (link) {
       const href = safeUrl(link[2] ?? '')
-      html += href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${inline(link[1] ?? '')}</a>` : escapeHtml(link[0])
+      html += href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener">${inline(link[1] ?? '', options)}</a>` : escapeHtml(link[0])
       index += link[0].length
       continue
     }
     const bold = /^(\*\*|__)(.+?)\1/.exec(source.slice(index))
     if (bold) {
-      html += `<strong>${inline(bold[2] ?? '')}</strong>`
+      html += `<strong>${inline(bold[2] ?? '', options)}</strong>`
       index += bold[0].length
       continue
     }
     const em = /^(\*|_)([^*_]+)\1/.exec(source.slice(index))
     if (em) {
-      html += `<em>${inline(em[2] ?? '')}</em>`
+      html += `<em>${inline(em[2] ?? '', options)}</em>`
       index += em[0].length
       continue
     }

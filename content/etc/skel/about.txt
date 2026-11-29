@@ -1,0 +1,78 @@
+Your working directory
+======================
+
+This is your own home directory on this machine, and it is yours for the
+visit: write files, upload attachments, make a mess. Nothing here is
+published, and everything you write lives only in this browser tab.
+
+Leaving me a note
+-----------------
+
+The guestbook is this directory. There is nothing else to find:
+
+  1. Write your note. Any name works.
+
+       vim hello.txt
+
+     If you would rather upload a file from your computer, use 'scp' command.
+     Meanwile, you can use 'wget' to download files from this 'remote machine'.
+
+  2. Set the address I should answer at. There are no anonymous letters.
+
+       mail --user you@example.com
+
+  3. Give the letter a subject, then stage what should travel with it.
+
+       mail -m "hello"
+       mail add .              every text file in this directory
+       mail status             what is staged right now
+
+  4. Send it.
+
+       mail push               notifies me; it does not publish anything
+
+`mail add .` works like `git add .`. If you want to quote a page of mine
+instead of attaching it, this mentions it without copying it:
+
+  echo "a question about this section" | mail add /home/owner/about.txt
+
+Looking around
+--------------
+
+  cd ../owner               my home: notes, works, music
+  cd ../ada                 a friend's home, and a story with a loose end
+  index                     the map of wherever you are
+  help                      the whole guide
+  man <command>             one command, in full
+
+Small helpers worth knowing
+---------------------------
+
+  ls -l       sizes and modes        tree -L 2   the shape of a directory
+  cat         read a text file       md          render a markdown page
+  pdf         open a pdf             wget        download a file
+  grep -n     find a line            history     what you have typed
+  Ctrl-b then % or " to split the window; x closes a pane
+
+Things to try
+-------------
+
+  tour                      a short guided walk through this machine
+  garden                    grow a tree in ASCII, one stage at a time
+  rain                      a screen of falling characters
+  fortune | cowsay          a proverb, said by a cow
+  fortune | cowsay | lolcat ...in rainbow
+  sl                        a locomotive, because you typed ls
+  apt-get moo               have you mooed today?
+
+`tour`, `garden`, `rain` and `skin` are scripts. `cat /usr/local/bin/tour`
+shows the source, and `sh /usr/local/bin/tour` runs it again.
+
+The cows and the proverbs are files too: `cat /usr/share/cowsay/tux.cow`, or
+add your own to that directory. Write your own script the same way.
+
+Limits
+------
+
+You may write here, in /tmp/<you>, and nowhere else. My published pages are
+read-only. Upload a text file up to 256 KB, or another file up to 2 MB.

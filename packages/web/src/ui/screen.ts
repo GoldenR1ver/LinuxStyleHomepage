@@ -1,6 +1,6 @@
 import { createShell } from '@home/core/app/session'
 import type { Runtime } from '@home/core/app/runtime'
-import { authenticate, homeDir, ROOT } from '@home/core/kernel/accounts'
+import { authenticate, homeDir, ROOT, seedHome } from '@home/core/kernel/accounts'
 import { doctor } from '@home/core/kernel/doctor'
 import type { User } from '@home/core/kernel/types'
 import { Mux, type Layout, type Pane } from '@home/core/mux/mux'
@@ -435,12 +435,17 @@ function linkQuotedCommands(text: string): string {
   )
 }
 
-/** `pam_mkhomedir`: an account with no home gets one, owned by itself. */
+/** `pam_mkhomedir`: an account with no home gets one, owned by itself, holding the skeleton. */
 function ensureHome(rt: Runtime, user: User) {
   if (user.uid === 0) return
   const home = homeDir(user)
   try {
-    if (rt.fs.exists(user, home)) return
+    if (rt.fs.exists(user, home)) {
+      // A home that shipped without the skeleton still deserves the guide, so a
+      // visitor who logs in as an existing guest is not left with an empty pane.
+      seedHome(rt.fs, user)
+      return
+    }
   } catch {
     return
   }
@@ -450,7 +455,9 @@ function ensureHome(rt: Runtime, user: User) {
     rt.fs.finish()
   } catch {
     if (rt.fs.inTx()) rt.fs.abort()
+    return
   }
+  seedHome(rt.fs, user)
 }
 
 function readHostname(rt: Runtime): string {

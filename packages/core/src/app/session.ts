@@ -18,7 +18,8 @@ export function createShell(rt: Runtime, user: User, cwd: string): ShellCtx {
       OLDPWD: cwd,
       SHELL: user.shell || '/bin/sh',
       TERM: 'xterm-256color',
-      PATH: '/bin',
+      // /usr/local/bin holds the shipped scripts; /etc/profile may extend this.
+      PATH: '/usr/local/bin:/bin',
     },
     aliases: {
       ll: 'ls -l',

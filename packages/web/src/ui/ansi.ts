@@ -11,6 +11,10 @@ export interface Span {
   href?: string
   /** OSC 5522 region. Only the renderer acts on it. */
   anim?: Anim
+  /** A literal CSS colour from `38;2;r;g;b`, which no palette class can name. */
+  fg?: string
+  /** The same, from `48;2;r;g;b`. */
+  bg?: string
 }
 export interface Line {
   spans: Span[]
@@ -46,16 +50,96 @@ interface State {
   ground: string
   href: string | undefined
   anim: Anim | undefined
+  fg: string | undefined
+  bg: string | undefined
 }
 
 function fresh(): State {
-  return { className: '', bold: false, dim: false, color: '', ground: '', href: undefined, anim: undefined }
+  return {
+    className: '',
+    bold: false,
+    dim: false,
+    color: '',
+    ground: '',
+    href: undefined,
+    anim: undefined,
+    fg: undefined,
+    bg: undefined,
+  }
 }
 
 function paint(state: State) {
   state.className = [state.bold ? 'bold' : '', state.dim ? 'dim' : '', state.color, state.ground]
     .filter(Boolean)
     .join(' ')
+}
+
+/**
+ * Apply one SGR parameter list.
+ *
+ * `38;2;r;g;b` and `48;2;r;g;b` are truecolour, which is what an image needs: no
+ * sixteen-colour palette can name the colour of a pixel. The bare `38` and `39`
+ * stay the palette slots this build has always used for purple and brown, so
+ * content written against the old behaviour keeps working.
+ */
+function applySgr(state: State, params: string) {
+  const codes = params ? params.split(';').map(Number) : [0]
+  for (let i = 0; i < codes.length; i++) {
+    const code = codes[i] ?? 0
+    // A truecolour triple consumes three more parameters, so it is handled here
+    // rather than in the switch below.
+    if (code === 38 || code === 48) {
+      const mode = codes[i + 1]
+      if (mode === 2 && i + 4 < codes.length) {
+        const colour = `rgb(${codes[i + 2] ?? 0} ${codes[i + 3] ?? 0} ${codes[i + 4] ?? 0})`
+        if (code === 38) state.fg = colour
+        else state.bg = colour
+        i += 4
+        continue
+      }
+      if (mode === 5 && i + 2 < codes.length) {
+        // 256-colour is out of scope: the palette is the sixteen slots plus
+        // truecolour, and a guess would be worse than falling back to a slot.
+        i += 2
+        continue
+      }
+      // The bare code: this build's purple and brown.
+      if (code === 38) state.color = EXTRA_FG[38] ?? ''
+      else state.ground = ''
+      continue
+    }
+    if (code === 0) {
+      state.bold = false
+      state.dim = false
+      state.color = ''
+      state.ground = ''
+      state.fg = undefined
+      state.bg = undefined
+    } else if (code === 1) state.bold = true
+    else if (code === 2) state.dim = true
+    else if (code === 22) {
+      state.bold = false
+      state.dim = false
+    } else if (code >= 30 && code <= 37) {
+      state.color = FG[code - 30] ?? ''
+      state.fg = undefined
+    } else if (code === 39) {
+      state.color = EXTRA_FG[39] ?? ''
+      state.fg = undefined
+    } else if (code >= 90 && code <= 97) {
+      state.color = FG[code - 90] ?? ''
+      state.fg = undefined
+    } else if (code >= 40 && code <= 47) {
+      state.ground = BG[code - 40] ?? ''
+      state.bg = undefined
+    } else if (code >= 100 && code <= 107) {
+      state.ground = BG[code - 100] ?? ''
+      state.bg = undefined
+    } else if (code === 49) {
+      state.ground = ''
+      state.bg = undefined
+    }
+  }
 }
 
 function number(value: string, fallback: number): number {
@@ -99,6 +183,8 @@ export function parseLines(input: string): Line[] {
     const span: Span = { text: plain, className: state.className }
     if (state.href !== undefined) span.href = state.href
     if (state.anim) span.anim = { ...state.anim }
+    if (state.fg) span.fg = state.fg
+    if (state.bg) span.bg = state.bg
     spans.push(span)
     plain = ''
   }
@@ -121,24 +207,7 @@ export function parseLines(input: string): Line[] {
       const sgr = SGR.exec(rest)
       if (sgr) {
         flush()
-        for (const code of sgr[1] ? sgr[1].split(';').map(Number) : [0]) {
-          if (code === 0) {
-            state.bold = false
-            state.dim = false
-            state.color = ''
-            state.ground = ''
-          } else if (code === 1) state.bold = true
-          else if (code === 2) state.dim = true
-          else if (code === 22) {
-            state.bold = false
-            state.dim = false
-          } else if (code >= 30 && code <= 37) state.color = FG[code - 30] ?? ''
-          else if (EXTRA_FG[code]) state.color = EXTRA_FG[code] ?? ''
-          else if (code >= 90 && code <= 97) state.color = FG[code - 90] ?? ''
-          else if (code >= 40 && code <= 47) state.ground = BG[code - 40] ?? ''
-          else if (code >= 100 && code <= 107) state.ground = BG[code - 100] ?? ''
-          else if (code === 49) state.ground = ''
-        }
+        applySgr(state, sgr[1] ?? '')
         paint(state)
         i += sgr[0].length
         continue

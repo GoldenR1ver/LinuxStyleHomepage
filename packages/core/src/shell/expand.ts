@@ -73,11 +73,11 @@ function expandPart(part: WordPart, ctx: ShellCtx): string {
   return out
 }
 
-/** $1..$9, $#, $@ and $* read the call's arguments. Anything else is an environment name. */
+/** $0 is the running script, else the shell's own name; $1..$9, $#, $@ read the call's arguments. */
 function value(ctx: ShellCtx, name: string): string {
   if (/^\d+$/.test(name)) {
     const index = Number(name)
-    if (index === 0) return 'sh'
+    if (index === 0) return ctx.env.SH_SOURCE ?? 'sh'
     return ctx.args[index - 1] ?? ''
   }
   if (name === '#') return String(ctx.args.length)

@@ -2,7 +2,10 @@ import { stripLinks } from '@home/core/kernel/text'
 import { homeDir } from '@home/core/kernel/accounts'
 import type { ShellCtx, PickOptions, PickedFile } from '@home/core/shell/context'
 import { MOTION_MS_MAX, parseLines, revealDuration, revealSchedule, typedIndex, type Line as TextLine, type Span, type TypedRun } from './ansi'
-import { currentTheme, setTheme, autoTheme, THEMES } from './themes'
+import { currentTheme, setTheme, autoTheme, THEMES, applyTokens, resetTokens, themeTokens } from './themes'
+import { glyphRuns } from './glyph'
+import { audioHost } from './audio'
+import { imageText } from './image'
 
 export interface Prompt {
   plain?: string
@@ -47,7 +50,14 @@ export class TermView {
     current: () => currentTheme() as string,
     set: (name: string) => setTheme(name) !== null,
     auto: () => autoTheme() as string,
+    tokens: () => themeTokens(),
+    apply: (tokens: Record<string, string>) => applyTokens(tokens),
+    reset: () => resetTokens(),
   }
+  /** Answers `mount speaker`. One element per document, shared by every pane. */
+  readonly audio = audioHost
+  /** Answers `tiv`. The decoding is the browser's; the shell only asks. */
+  readonly image = imageText
 
   private readonly scroll: HTMLElement
   private readonly pagerEl: HTMLElement
@@ -67,6 +77,8 @@ export class TermView {
   private pagerTop = 0
   /** Set while a typed reveal is running, so any key can end it. */
   private animating: (() => void) | null = null
+  /** The emoji ratio is measured once, on the first print, when the pane is in the document. */
+  private glyphsCalibrated = false
 
   constructor() {
     this.el = document.createElement('section')
@@ -240,12 +252,43 @@ export class TermView {
     return width > 0 ? width : 8.8
   }
 
+  /**
+   * Measure a colour emoji against the text cell and publish the ratio.
+   *
+   * An emoji comes from a different font — Segoe UI Emoji, Apple Color Emoji —
+   * and its advance is *not* the two cells the column padder assumes; on this
+   * machine it is about two and a half. Measured once and stored as
+   * `--glyph-scale`, every glyph is drawn at exactly two cells, so a listing
+   * keeps its grid instead of drifting half a cell further with each icon.
+   */
+  private calibrateGlyphs() {
+    const cell = this.charWidth()
+    const probe = document.createElement('span')
+    probe.textContent = '📄'
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;pointer-events:none'
+    this.scroll.append(probe)
+    const emoji = probe.getBoundingClientRect().width
+    probe.remove()
+    if (!(cell > 0) || !(emoji > 0)) return
+    // Never grow a glyph: only shrink an oversized one to the two cells the
+    // rest of the page already accounted for.
+    const scale = Math.min(1, (cell * 2) / emoji)
+    document.documentElement.style.setProperty('--glyph-scale', scale.toFixed(4))
+  }
+
   async print(
     text: string,
     kind: string = 'out',
     opts: { maxMs?: number } = {},
   ): Promise<void> {
     if (!text) return
+    if (!this.glyphsCalibrated && this.el.isConnected) {
+      this.glyphsCalibrated = true
+      this.calibrateGlyphs()
+      // A web font can land after the first paint; measure again once the
+      // document's fonts have settled, which is what actually changes the cell.
+      void document.fonts?.ready.then(() => this.calibrateGlyphs()).catch(() => {})
+    }
     let body = text
     if (body.length > 80_000) body = `${body.slice(0, 80_000)}\n...(truncated)\n`
     if (body.endsWith('\n')) body = body.slice(0, -1)
@@ -297,6 +340,20 @@ export class TermView {
     const result = await this.wait()
     this.input.classList.remove('secret')
     return result.type === 'submit' ? result.value : null
+  }
+
+  /**
+   * A labelled line, for a command that is holding a conversation — `nc` waiting
+   * for something to send. Not `readStdin`, which collects a block.
+   */
+  async askLine(prompt: string): Promise<string | null> {
+    const result = await this.readLine({ plain: prompt })
+    return result.type === 'submit' ? result.value : null
+  }
+
+  /** Print now, for a command that has something to say before it returns. */
+  write(text: string): void {
+    void this.print(text)
   }
 
   async pickFiles(options?: PickOptions): Promise<PickedFile[] | null> {
@@ -680,10 +737,32 @@ function span(className: string, value: string): HTMLSpanElement {
 
 /** A run of text, colored, or linked. A `cmd:` link is typed at the prompt on click. */
 function renderPart(part: Span): Node {
-  if (!part.href) return part.className ? span(part.className, part.text) : document.createTextNode(part.text)
+  const body = glyphBody(part.text)
+  // A truecolour run has no class to name it, so the colour goes on the element
+  // as a style. The class is still applied when there is one, for bold and dim.
+  const styled = Boolean(part.fg || part.bg)
+  const decorate = (el: HTMLElement) => {
+    if (part.fg) el.style.color = part.fg
+    if (part.bg) {
+      el.style.backgroundColor = part.bg
+      // The glyph occupies only the top half of the cell; the background has to
+      // fill the cell or an image would have seams between its rows.
+      el.style.display = 'inline-block'
+      el.style.width = '1ch'
+      el.style.textAlign = 'center'
+    }
+  }
+  if (!part.href) {
+    if (!part.className && !styled) return body
+    const el = span(part.className, '')
+    decorate(el)
+    el.append(body)
+    return el
+  }
   const anchor = document.createElement('a')
   anchor.className = part.className ? `ln-link ${part.className}` : 'ln-link'
-  anchor.textContent = part.text
+  decorate(anchor)
+  anchor.append(body)
   if (part.href.startsWith('cmd:')) {
     anchor.dataset.cmd = part.href.slice(4)
   } else {
@@ -692,6 +771,33 @@ function renderPart(part: Span): Node {
     anchor.rel = 'noopener'
   }
   return anchor
+}
+
+/**
+ * Split text so every emoji sits in its own `.glyph` span.
+ *
+ * The span exists to be scaled: a colour emoji is wider than the two cells the
+ * column padder reserved for it, and shrinking it is cheaper than making every
+ * command reason about a fractional cell. Plain text stays a text node, so the
+ * common case pays nothing — and a run of text is never dropped, which is what
+ * `glyphRuns` is tested for.
+ */
+function glyphBody(value: string): Node {
+  const runs = glyphRuns(value)
+  if (!runs.length) return document.createTextNode('')
+  if (runs.length === 1 && !runs[0]?.glyph) return document.createTextNode(runs[0].text)
+  const wrap = document.createElement('span')
+  for (const run of runs) {
+    if (!run.glyph) {
+      wrap.append(document.createTextNode(run.text))
+      continue
+    }
+    const glyph = document.createElement('span')
+    glyph.className = 'glyph'
+    glyph.textContent = run.text
+    wrap.append(glyph)
+  }
+  return wrap
 }
 
 function text(value: string): Text {

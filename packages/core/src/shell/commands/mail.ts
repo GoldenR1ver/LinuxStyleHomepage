@@ -42,7 +42,7 @@ export const mailCommand: CommandSpec = {
     'mail [status] | mail --user you@example.com | mail -m "subject" | mail add [-A|--all] [path...] | mail reset [path...] | mail push',
   manual:
     'Stages a letter and sends it to the owner. The relay URL and the recipient come from site.ts. This command cannot change either of them, and it does not read the GitHub token.\n\n' +
-    'The staging area works like git. The work tree is /var/guestbook and /tmp/<you>.\n' +
+    'The staging area works like git. The work tree is your home directory and /tmp/<you>.\n' +
     '  mail status          show the relay, the reply address, the subject, and staged and unstaged text files\n' +
     '  mail --user <addr>   set your reply address. The owner can answer the letter at this address.\n' +
     '  mail --user          print the address that is set\n' +

@@ -1,0 +1,16 @@
+About ada
+=========
+
+Hey there! I'm a friend of Adam's. My name is Ada, and I help maintain this machine.
+
+To make it easier to control this host remotely, I set up a network service on it — you can check it out with the `id` / `ip` / `ss` commands.
+
+But I keep forgetting to save my id_rsa key. I remember accidentally uploading it to the server the last time I logged in, but I can't find it now. Oh well — no problems so far.:p
+
+The user directory allows leaving messages. Of course, if you want to write to Adam, you need to leave a message in your own directory. 
+
+Go check out your own directory! Write a file, `mail --user you@example.com`, `mail add .`, then `mail push`.
+
+And when you are tired of looking: `fortune | cowsay`. For more toys you can find in help's toys page.
+
+One practical note, if you follow this up: the download has to land somewhere you may write, so `cd ~` before `curl -O`. Ada's home is readable, not writable.

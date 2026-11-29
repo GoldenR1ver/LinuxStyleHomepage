@@ -1,0 +1,37 @@
+#!/bin/sh
+# skin — repaint the page from the prompt.
+#
+# A style is a table of values, so a command can change one element without a
+# new stylesheet. `style get` prints the table, `style set` overlays a value,
+# `style reset` puts the file back. Nothing here is saved: a reload forgets it,
+# which is what makes it safe to try.
+
+frame "before"
+style get --bg
+style get --accent
+echo
+
+echo "Painting the page in a warmer paper..."
+echo '  style set --bg "#f6f1e4" --surface "#efe7d4" --rule "#d8cdb4"'
+style set --bg "#f6f1e4" --surface "#efe7d4" --rule "#d8cdb4"
+anim type -r 90 "  three values, one command, no new stylesheet."
+echo
+
+frame "after"
+style get --bg
+style get --accent
+echo
+
+echo "Now a single token, and then back to the file."
+style set --accent "#1f6feb"
+echo "  (the ground is still warm; only the signal moved)"
+echo
+echo "Dropping the overlay:"
+style reset
+echo
+echo "Try your own:"
+echo "  style get                 every value in force"
+echo "  style set --fg #111       one value"
+echo "  style dump > mine.theme   save what you see"
+echo "  mount style mine.theme    wear it again"
+echo

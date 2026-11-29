@@ -550,11 +550,29 @@ body { overflow: hidden; }
   border-left: 2px solid var(--accent);
   color: var(--dim);
 }
+/* A colour emoji comes from another font and its advance is wider than the two
+ * cells the column padder reserved for it. term.ts measures the real ratio once
+ * and stores it in --glyph-scale, so every glyph is drawn at exactly 2ch and a
+ * listing keeps its grid instead of drifting half a cell per icon. */
+.glyph {
+  font-size: calc(1em * var(--glyph-scale, 0.8));
+  line-height: 1;
+  white-space: pre;
+}
+
 .stage-doc table { border-collapse: collapse; }
 .stage-doc th, .stage-doc td {
   border: 1px solid var(--line);
   padding: 6px 10px;
   text-align: left;
+}
+
+/* A picture in a rendered page: as wide as the column, never wider than the file. */
+.stage-doc img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 14px 0;
 }
 
 @media (max-width: 520px) {

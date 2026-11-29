@@ -1,22 +1,53 @@
 About
+=====
 
-This is a Linux-terminal-style personal homepage, whose operating habits and file organization mimic zsh.
+This is a Linux-terminal-style personal homepage, whose operating habits and
+file organization mimic zsh.
 
-Of course, you can make whatever modifications you like to the files locally — they will not be uploaded to the server.
+Of course, you can make whatever modifications you like to the files locally —
+they will not be uploaded to the server.
 
-Also, this terminal is equipped with tmux and vim, and a small shell with pipes,
-aliases and one-line functions such as greet() { echo "hi $1"; }. Type help for
-more detailed information. For PDF or Markdown files, you can use command pdf or
-md to view them on your browser. Using wget to download it locally.
+This terminal is equipped with tmux, vim, a small shell with pipes, aliases and
+one-line functions (`greet() { echo "hi $1"; }`), and a batch runner: `sh
+script.sh` runs a file of shell lines, and a `#!` file on PATH runs by its name.
+Type `help` for the detailed guide.
+
+For PDF or Markdown files, use `pdf` or `md` to view them in the browser, and
+`wget` to download them. A rendered page shows its images too.
+
+Where to start
+--------------
+
+  development-log.md        how this machine was built, newest first
+  development-log.en.md     the same in English
+  index                     the map of this directory
+  tour                      a guided walk (a script; read it with cat)
+
+  notes                     notes on books and topics
+  works                     what I have made, one directory per project
+  music                     the track `mount speaker` plays
+
+Leave me a note
+---------------
+
+  The directory you are standing in is the guestbook. Write a file there:
+
+    vim hello.txt
+    mail --user you@example.com
+    mail -m "hello"
+    mail add .
+    mail push
+
+  `cat ../ada/about.txt` explains who else lives here.
 
 /
 |-- etc
 |-- home
-|   `-- owner
-|       |-- notes               notes of mine on interested books and topics
-|       `-- works               brief introduction of my works
+|   |-- owner               me
+|   `-- ada                 a friend who keeps the machine
 |-- root
 |   [Permission denied]
-|-- tmp                         you can modify this freely
-`-- var                         
-    `-- guestbook               here to leave me a message!
+|-- tmp                     you can modify this freely
+|-- usr/local/bin           the scripts this machine ships
+`-- var
+    `-- log                 this machine's own log

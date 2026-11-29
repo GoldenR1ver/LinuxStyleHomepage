@@ -19,6 +19,15 @@ export interface Segment {
   argv: Word[]
   redirects: Redirect[]
   mergeStderr: boolean
+  /**
+   * `0>&1`: stdin is the same channel stdout writes to.
+   *
+   * A string-based shell has no file descriptors to duplicate, so this is only
+   * meaningful when fd 1 is a socket (`/dev/tcp/…`); the runner says so when it
+   * is not. Keeping it as a flag rather than a fake duplicate keeps the parser
+   * honest about what it can express.
+   */
+  stdinFromStdout?: boolean
 }
 
 export interface Pipeline {
@@ -35,7 +44,7 @@ export interface CommandList {
 }
 
 /**
- * Supports quotes, pipes, && || ;, and > >> < 2> 2>> &> 2>&1.
+ * Supports quotes, pipes, && || ;, and > >> < 2> 2>> &> >& 2>&1 0>&1.
  * Background jobs, command substitution, and subshells are disabled.
  */
 export function parse(input: string): CommandList {
@@ -80,6 +89,7 @@ class Parser {
     const argv: Word[] = []
     const redirects: Redirect[] = []
     let mergeStderr = false
+    let stdinFromStdout = false
     for (;;) {
       this.skipSpace()
       if (this.done() || this.peek() === '#') break
@@ -89,13 +99,14 @@ class Parser {
       if (this.looksLikeRedirect()) {
         const read = this.readRedirect()
         if (read === 'merge') mergeStderr = true
+        else if (read === 'dup-in') stdinFromStdout = true
         else redirects.push(...read)
         continue
       }
       argv.push(this.parseWord())
     }
     if (!argv.length) throw new Error('syntax error')
-    return { argv, redirects, mergeStderr }
+    return { argv, redirects, mergeStderr, stdinFromStdout }
   }
 
   private parseOp(): ListItem['op'] {
@@ -165,18 +176,23 @@ class Parser {
   }
 
   private looksLikeRedirect(): boolean {
-    return /^(?:&>|\d*>&|\d*>>|\d*>|<)/.test(this.source.slice(this.i))
+    return /^(?:&>|>\&(?!\d)|\d*>&|\d*>>|\d*>|<)/.test(this.source.slice(this.i))
   }
 
-  private readRedirect(): Redirect[] | 'merge' {
+  private readRedirect(): Redirect[] | 'merge' | 'dup-in' {
     const rest = this.source.slice(this.i)
+    // A digit after `>&` duplicates a descriptor. Anything else is `&>word`:
+    // bash's `cmd >& file` sends both streams to the file.
     const dup = /^(\d*)>&(\d)/.exec(rest)
     if (dup) {
       this.i += dup[0].length
-      if ((dup[1] === '' || dup[1] === '2') && dup[2] === '1') return 'merge'
+      const left = dup[1] === '' ? '1' : dup[1]
+      if (left === '2' && dup[2] === '1') return 'merge'
+      if (left === '1' && dup[2] === '2') throw new Error('1>&2 is not supported')
+      if (left === '0' && dup[2] === '1') return 'dup-in'
       throw new Error('unsupported redirect')
     }
-    if (rest.startsWith('&>')) {
+    if (rest.startsWith('&>') || /^>&(?!\d)/.test(rest)) {
       this.i += 2
       const target = this.readTarget()
       return [

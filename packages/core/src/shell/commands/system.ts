@@ -1,12 +1,19 @@
 import { formatCaps, hasCap } from '../../kernel/caps'
 import { homeDir, lookupUser, parseGroup, readAccounts, setPassword, verifyPassword } from '../../kernel/accounts'
+import { basename } from '../../kernel/path'
+import { DEVICE_DOCS } from '../../kernel/dev'
 import type { MountRow } from '../../kernel/proc'
 import { mountTable } from '../../app/system'
+import type { AttachedDevice } from '../../app/devices'
 import type { User } from '../../kernel/types'
 import { FsError } from '../../kernel/vfs'
 import type { CommandResult, ShellCtx } from '../context'
 import type { CommandSpec } from './types'
-import { resolvePath } from './helpers'
+import { errorMessage, link, resolvePath } from './helpers'
+import { styleApply, styleMountFile } from './site'
+
+/** Extensions the page can hand to an audio element. */
+const AUDIO_FILE = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|weba)$/i
 
 export const systemCommands: CommandSpec[] = [
   {
@@ -312,19 +319,120 @@ export const systemCommands: CommandSpec[] = [
   {
     name: 'mount',
     group: 'system',
-    summary: 'list mounted filesystems',
-    usage: 'mount',
-    manual: 'Print `/proc/mounts`, the table that describes the three kinds of path this machine has.',
-    run(ctx) {
-      const rows = readProc(ctx, '/proc/mounts')
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => {
-          const [device, dir, type, options] = line.split(/\s+/)
-          return `${device} on ${dir} type ${type} (${options})`
-        })
-      return { code: 0, stdout: `${rows.join('\n')}\n` }
+    summary: 'attach a device or list mounts',
+    usage: 'mount [-l] [device] [value]',
+    manual: [
+      'With no argument, print the mount table: the same rows `cat /proc/mounts` and `df` read.',
+      '`mount style [0|1|name|auto]` attaches /dev/style. The page swaps its stylesheet, and the device appears as a row in the table. A bare `mount style` walks to the next style.',
+      '`mount speaker [file]` attaches /dev/speaker and plays an audio file from this filesystem; without a file it plays the track named in the site config, at the level named there. `mount speaker off` pauses, and `mount speaker volume 0-100` sets the level for this session. Nothing plays until you ask: arriving at the page or logging in is silent. The file stays a file: `ls` and `wget` see it too.',
+      '`mount -l` lists the devices in /dev and what each is doing. These are session devices: the logged-in user mounts their own display and sound, so no capability is required.',
+    ].join('\n'),
+    async run(ctx, args) {
+      if (!args.length) return { code: 0, stdout: mountRows(ctx) }
+      if (args[0] === '-l' || args[0] === '--list') return { code: 0, stdout: mountedList(ctx) }
+      const raw = args[0] ?? ''
+      if (raw.startsWith('-')) throw new FsError('EINVAL', `invalid option -- ${raw.slice(1)}`)
+      const name = deviceArg(raw)
+      const rest = args.slice(1)
+
+      if (name === 'style') {
+        if (rest.length > 1) return { code: 1, stderr: 'mount: style takes at most one value\n' }
+        const asked = rest[0] ?? ''
+        // A path is a theme file; a bare word is a theme this build carries.
+        if (asked.endsWith('.theme') || asked.includes('/')) {
+          const applied = styleMountFile(ctx, asked)
+          if (applied.code !== 0) return applied
+          const attached = ctx.rt.devices.get('style') as AttachedDevice
+          return { code: 0, stdout: `${applied.stdout}${deviceRow(attached)}\n` }
+        }
+        const result = styleApply(ctx, asked)
+        if (result.code !== 0) return result
+        const attached = ctx.rt.devices.get('style')
+        // `auto` detaches the device, so there is no row to print.
+        return { code: 0, stdout: attached ? `${deviceRow(attached)}\n` : result.stdout }
+      }
+
+      if (name === 'speaker') {
+        if (rest.length > 2) return { code: 1, stderr: 'mount: speaker: too many arguments\n' }
+        const audio = ctx.host.audio
+        if (!audio) return { code: 1, stderr: 'mount: speaker: this terminal has no audio\n' }
+        const verb = rest[0] ?? 'on'
+        const now = () => ctx.rt.devices.get('speaker') as AttachedDevice
+
+        if (verb === 'volume') {
+          const level = Number(rest[1])
+          if (!Number.isInteger(level) || level < 0 || level > 100) {
+            return { code: 1, stderr: 'mount: speaker: usage: mount speaker [on|off|volume 0-100]\n' }
+          }
+          if (!audio.setVolume(level)) return { code: 1, stderr: `mount: speaker: ${level}: out of range\n` }
+          // Turning the level up on a paused device does not start it.
+          const state = ctx.rt.devices.get('speaker')?.value ?? 'off'
+          ctx.rt.devices.set('speaker', state, { volume: String(level) })
+          return { code: 0, stdout: `${deviceRow(now())}\n` }
+        }
+
+        if (verb === 'off') {
+          audio.stop()
+          ctx.rt.devices.set('speaker', 'off')
+          return { code: 0, stdout: `${deviceRow(now())}\n` }
+        }
+
+        // A bare `mount speaker` plays the configured track; a path plays that file.
+        const asked = verb === 'on' ? ctx.rt.site.bgm : verb
+        if (!asked) {
+          return { code: 1, stderr: 'mount: speaker: no track is configured; try mount speaker <file>\n' }
+        }
+        const path = resolvePath(ctx, asked)
+        if (!AUDIO_FILE.test(path)) return { code: 1, stderr: `mount: speaker: ${asked}: not an audio file\n` }
+        let src = ''
+        try {
+          const node = ctx.rt.fs.read(ctx.user, path)
+          src = node.url ?? ''
+        } catch (err) {
+          return { code: 1, stderr: `mount: speaker: ${asked}: ${errorMessage(err)}\n` }
+        }
+        if (!src) return { code: 1, stderr: `mount: speaker: ${asked}: no data\n` }
+        if (!(await audio.play(src))) {
+          return { code: 1, stderr: 'mount: speaker: the page refused to start; click this pane first\n' }
+        }
+        ctx.rt.devices.set('speaker', 'on', { track: basename(path), volume: String(audio.volume()) })
+        return { code: 0, stdout: `${deviceRow(now())}\n` }
+      }
+
+      return { code: 1, stderr: `mount: ${raw}: no such device; try mount -l\n` }
+    },
+  },
+  {
+    name: 'umount',
+    group: 'system',
+    summary: 'detach a device',
+    usage: 'umount device',
+    manual: [
+      'Detach one device and put it back to its default. `umount style` returns the page to the browser\'s preference, whether or not this session attached it; `umount speaker` stops the sound and is an error when nothing is attached.',
+      'An error is how a typo is caught, instead of silently doing nothing.',
+    ].join('\n'),
+    run(ctx, args) {
+      if (args.length !== 1) return { code: 1, stderr: 'umount: usage: umount device\n' }
+      const raw = args[0] ?? ''
+      const name = deviceArg(raw)
+
+      if (name === 'style') {
+        const result = styleApply(ctx, 'auto')
+        if (result.code !== 0) return result
+        ctx.rt.devices.remove('style')
+        return { code: 0 }
+      }
+
+      if (name === 'speaker') {
+        if (ctx.rt.devices.get('speaker') === undefined) {
+          return { code: 1, stderr: `umount: ${raw}: not mounted\n` }
+        }
+        ctx.host.audio?.stop()
+        ctx.rt.devices.remove('speaker')
+        return { code: 0 }
+      }
+
+      return { code: 1, stderr: `umount: ${raw}: not mounted\n` }
     },
   },
   {
@@ -451,6 +559,9 @@ export const systemCommands: CommandSpec[] = [
       }
       const line = rest.join(' ')
       if (!line) return { code: 1, stderr: 'usage: sudo [-u user] command [args...]\n' }
+      // xkcd 149. Checked before the wheel list and before the password, so a
+      // guest who types the joke gets the joke instead of a policy error.
+      if (/^make me a sandwich$/i.test(line.trim())) return { code: 0, stdout: 'Okay.\n' }
       if (!hasCap(me, 'CAP_SETUID')) {
         if (!canSudo(me)) {
           return { code: 1, stderr: `${me.name} is not in the sudoers file. This incident will be reported.\n` }
@@ -584,7 +695,58 @@ function mountsOf(ctx: ShellCtx): MountRow[] {
   } catch {
     /* a filesystem without /proc still has a table */
   }
-  return mountTable()
+  return mountTable(ctx.rt)
+}
+
+/** The rows `mount` prints, in the exact wording `/proc/mounts` uses. */
+function mountRows(ctx: ShellCtx): string {
+  const rows = readProc(ctx, '/proc/mounts')
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [device, dir, type, options] = line.split(/\s+/)
+      return `${device} on ${dir} type ${type} (${options})`
+    })
+  return `${rows.join('\n')}\n`
+}
+
+/** One attached device, worded like the other rows so `grep devfs` finds it. */
+function deviceRow(device: AttachedDevice): string {
+  const options = [
+    `${device.name}=${device.value}`,
+    ...Object.entries(device.options).map(([key, value]) => `${key}=${value}`),
+  ]
+  return `dev${device.name} on /dev/${device.name} type devfs (rw,${options.join(',')})`
+}
+
+/** `mount -l`: what /dev offers, and what each device is doing right now. */
+function mountedList(ctx: ShellCtx): string {
+  const rows = DEVICE_DOCS.map((doc) => {
+    const attached = ctx.rt.devices.get(doc.name)
+    const mark = attached ? '*' : ' '
+    const gap = ' '.repeat(Math.max(2, 10 - doc.name.length))
+    // Say why a device cannot be attached here, instead of a bare "not attached".
+    const missing =
+      doc.name === 'style' && !ctx.host.style
+        ? 'this terminal cannot restyle itself'
+        : doc.name === 'speaker' && !ctx.host.audio
+          ? 'this terminal has no audio'
+          : 'not attached'
+    const volume = attached?.options.volume
+    const track = attached?.options.track
+    const head = [attached?.value, volume ? `volume ${volume}` : ''].filter(Boolean).join(', ')
+    const state = attached ? (track ? `${head} (${track})` : head) : missing
+    // The name is the link: clicking it runs `mount style`, not `cat`.
+    return `  ${mark} ${link(doc.name, `mount ${doc.name}`)}${gap}${state}`
+  })
+  return `devices:\n${rows.join('\n')}\n`
+}
+
+/** Accept `style` and `/dev/style` as the same device. */
+function deviceArg(arg: string): string {
+  const name = arg.startsWith('/dev/') ? arg.slice('/dev/'.length) : arg
+  return name.replace(/\/+$/, '')
 }
 
 function human(bytes: number): string {

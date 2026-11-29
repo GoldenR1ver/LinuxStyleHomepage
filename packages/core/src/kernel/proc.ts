@@ -34,6 +34,8 @@ export interface Synthetic {
   list(path: string, user: User): string[] | null
   /** Content of a synthetic file, or null when the path is not one. */
   file(path: string, user: User): string | null
+  /** True when the path accepts a write and throws it away, such as `/dev/null`. */
+  sink?(path: string): boolean
 }
 
 const ROOT = ['cpuinfo', 'meminfo', 'mounts', 'self', 'uptime', 'version']

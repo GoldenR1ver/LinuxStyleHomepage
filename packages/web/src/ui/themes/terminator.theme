@@ -1,0 +1,77 @@
+# Terminator, re-cut in African textile.
+#
+# Ground: a warm charcoal, one step greyer than the reference's dark wood, so
+# the page reads as a terminal at night rather than a brown room.
+# Accents: Kente gold, kente orange, forest green, sand — all pushed brighter
+# than the swatch book, because on a dark ground the decoration must carry the
+# contrast that the paper used to carry.
+#
+# The band, the weave and the identity plate are rules, not values, so they
+# live in terminator.css beside this file.
+
+scheme: dark
+
+# ---- grounds -------------------------------------------------------------
+--bg: #191815                    # warm charcoal
+--fg: #ece3d2                    # parchment
+--ink-soft: #c6baa5              # sand
+--dim: #968b79
+--rule: #3a362d
+--line: var(--rule)
+--surface: #232019
+--status: #121110
+--pdf-paper: #ffffff             # a PDF page is still paper
+
+# ---- one signal, one highlight -------------------------------------------
+--accent: #e4692f                # kente orange, lifted for a dark ground
+--active: var(--accent)
+--link: #f0c75e                  # gold: emphasis in the motd, link in prose
+--block: #f0c75e
+
+# ---- ANSI fills: the owner's saturated slots, as grounds ------------------
+--fill-black: #000000
+--fill-white: #ece3d2
+--fill-red: #b23a34              # rust
+--fill-green: #00ff99
+--fill-yellow: #ffcc00
+--fill-blue: #35507d             # the one cold hue, kept deep and rare
+--fill-orange: #ff8800
+--fill-cyan: #00ffee
+--fill-purple: #ff00cc
+
+# ---- ANSI inks: brightened, because this page is the dark ground -----------
+--ink-black: #8a8172              # the slot that would vanish goes soft grey
+--ink-white: #ece3d2
+--ink-red: #f2727a
+--ink-green: #5fd39a
+--ink-yellow: #f0c75e
+--ink-orange: #f09055
+--ink-cyan: #5fdcc8
+--ink-purple: #e884c6
+--ink-brown: #c08a58
+
+# ---- ink that reads on a colour field ------------------------------------
+--on-fill-dark: #14120e
+--on-fill-light: #f7f0e2
+
+# ---- decoration ----------------------------------------------------------
+--weave-warp: rgba(236, 227, 210, 0.032)
+--weave-weft: rgba(236, 227, 210, 0.016)
+--chip: #f0c75e                  # gold, struck on the username only
+--chip-ink: #171411
+--band: #2e2114                  # the cloth the identity sits on: deep espresso
+--plate-shadow: #2a261e
+--link-line: #6f6853
+# The woven band across the top: two long threads, in the retro-vintage
+# palette — saddle brown and golden tan — so the band is warm and readable on
+# the charcoal ground instead of sinking into it.
+--band-a: #8b4513                # saddle brown
+--band-b: #d4a373                # golden tan
+
+# ---- metrics: a terminal is denser than a page ----------------------------
+--woven-gap: 30px
+--cmd-gap: 18px
+--rule-w: 3px
+--rule-gap: 11px
+--col-inset: max(16px, calc((100% - 780px) / 2))
+--portrait-w: 190px

@@ -1,0 +1,23 @@
+#!/bin/sh
+# campfire — a proverb, set large, said by a cow, in a fire's light.
+#
+# Three toys, one line each, and the shell does the connecting. Read the file
+# with `cat /usr/local/bin/campfire`, change a font name, run it again.
+
+clear
+echo
+aafire -r 10 -f 3 -s 12
+echo "  a fire, in characters. It is a filmstrip, not a loop:"
+echo "  the shell prints a whole command at once, so there is no clock to"
+echo "  animate against. Press a key to skip the reveal."
+echo
+
+figlet -w 60 -c "warm hands"
+echo
+
+fortune 0 | cowsay -f tux
+echo
+
+echo "  Now change the font: figlet -L lists them, and each one is a text"
+echo "  file in /usr/share/figlet you can read and copy."
+echo

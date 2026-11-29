@@ -1,87 +1,14 @@
 /*
- * Terminator, re-cut in African textile.
+ * Terminator, re-cut in African textile: the rules that are not values.
  *
- * Ground: a warm charcoal, one step greyer than the reference's dark wood, so
- * the page reads as a terminal at night rather than a brown room.
- * Accents: Kente gold, kente orange, forest green, sand — all pushed brighter
- * than the swatch book, because on a dark ground the decoration must carry the
- * contrast that the paper used to carry.
- * Lines: the vintage half of the reference. A woven hairline grid on every pane,
- * a four-colour strip across the top, a double rule under the status bar.
+ * The palette and every metric live in terminator.theme, because those are
+ * data. What is left here is what a token cannot express — a generated
+ * background, a banded pseudo-element, a struck name, a hard offset block.
  *
  * Nothing here has volume: no blur, no gradient blend, no radius. Depth is
  * simulated only by stacking hard blocks with an offset, which is how print and
  * cloth do it.
  */
-
-:root[data-theme="terminator"] {
-  color-scheme: dark;
-
-  /* ---- grounds -------------------------------------------------------- */
-  --bg: #191815;            /* warm charcoal */
-  --fg: #ece3d2;            /* parchment */
-  --ink-soft: #c6baa5;      /* sand */
-  --dim: #968b79;
-  --rule: #3a362d;
-  --line: var(--rule);
-  --surface: #232019;
-  --status: #121110;
-  --pdf-paper: #ffffff;     /* a PDF page is still paper */
-
-  /* ---- one signal, one highlight -------------------------------------- */
-  --accent: #e4692f;        /* kente orange, lifted for a dark ground */
-  --active: var(--accent);
-  --link: #f0c75e;          /* gold: emphasis in the motd, link in prose */
-  --block: #f0c75e;
-
-  /* ---- ANSI fills: the owner's saturated slots, as grounds -------------- */
-  --fill-black: #000000;
-  --fill-white: #ece3d2;
-  --fill-red: #b23a34;      /* rust */
-  --fill-green: #00ff99;
-  --fill-yellow: #ffcc00;
-  --fill-blue: #35507d;     /* the one cold hue, kept deep and rare */
-  --fill-orange: #ff8800;
-  --fill-cyan: #00ffee;
-  --fill-purple: #ff00cc;
-
-  /* ---- ANSI inks: brightened, because this page is the dark ground ------ */
-  --ink-black: #8a8172;     /* the slot that would vanish goes soft grey */
-  --ink-white: #ece3d2;
-  --ink-red: #f2727a;
-  --ink-green: #5fd39a;
-  --ink-yellow: #f0c75e;
-  --ink-orange: #f09055;
-  --ink-cyan: #5fdcc8;
-  --ink-purple: #e884c6;
-  --ink-brown: #c08a58;
-
-  /* ---- ink that reads on a colour field -------------------------------- */
-  --on-fill-dark: #14120e;
-  --on-fill-light: #f7f0e2;
-
-  /* ---- theme-only numbers ---------------------------------------------- */
-  --weave-warp: rgba(236, 227, 210, 0.032);
-  --weave-weft: rgba(236, 227, 210, 0.016);
-  --woven-gap: 30px;
-  --chip: #f0c75e;          /* gold, struck on the username only */
-  --chip-ink: #171411;
-  --band: #2e2114;          /* the cloth the whole identity sits on: deep espresso */
-  --plate-shadow: #2a261e;
-  --link-line: #6f6853;
-  /* The woven band across the top: two long threads, in the retro-vintage
-   * palette — saddle brown and golden tan — so the band is warm and readable on
-   * the charcoal ground instead of sinking into it. */
-  --band-a: #8b4513;        /* saddle brown */
-  --band-b: #d4a373;        /* golden tan */
-
-  /* A terminal is denser than a page: shorter gaps, a heavier command rule. */
-  --cmd-gap: 18px;
-  --rule-w: 3px;
-  --rule-gap: 11px;
-  --col-inset: max(16px, calc((100% - 780px) / 2));
-  --portrait-w: 190px;
-}
 
 /* ---- cloth -------------------------------------------------------------- */
 

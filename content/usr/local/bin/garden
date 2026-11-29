@@ -1,0 +1,56 @@
+#!/bin/sh
+# garden — grow a tree, one stage at a time.
+#
+# The animation is not a loop with a sleep in it: this shell runs a whole
+# command before printing, so timing has to come from the renderer. `anim fade`
+# wraps text in an OSC 5522 region, and the pane staggers the lines. That is
+# why a script can put on a show without a scheduler.
+
+echo
+anim fade -r 30 "        .            "
+anim fade -r 30 "       ...           "
+anim fade -r 30 "      .....          "
+anim fade -r 30 "     .......         "
+echo
+anim type -r 60 "  one seed, twelve days of sun, and a little patience."
+echo
+echo
+
+frame "day 1"
+echo "   ."
+echo
+frame "day 3"
+echo "   |"
+echo "   ."
+echo
+frame "day 6"
+echo "  \\|/"
+echo "   |"
+echo "   |"
+echo
+frame "day 9"
+echo "  \\ | /"
+echo "   \\|/"
+echo "    |"
+echo "    |"
+echo
+frame "day 12"
+echo "   \\  |  /"
+echo "    \\ | /"
+echo "     \\|/"
+echo "      |"
+echo "      |"
+echo "   ___|___"
+echo
+anim fade -r 20 "  a tree. that is the whole trick: energy in, patience out."
+echo
+
+frame "the ledger"
+printf "  sunlight      %6s\n" "120"
+printf "  water         %6s\n" "48"
+printf "  leaves        %6s\n" "37"
+printf "  carbon        %6s\n" "1.42 kg"
+echo
+echo "  Run it again on another day and the numbers do not change: this is a"
+echo "  script, not a simulation. Change a number above and they will."
+echo

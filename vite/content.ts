@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Plugin } from 'vite'
+import { isTextFile } from '../packages/core/src/kernel/formats'
+import { polyglotScript } from '../packages/core/src/kernel/polyglot'
 import { buildMetadata } from '../packages/core/src/kernel/perm'
 
-const TEXT = new Set(['.md', '.txt', '.log', '.json', '.csv', '.html', '.yml', '.yaml', '.sh'])
 const INLINE_LIMIT = 500_000
 
 /**
@@ -44,6 +45,8 @@ export function contentPlugin(dir = 'content'): Plugin {
         const abs = rel ? safeJoin(root, rel) : null
         if (!abs || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) return next()
         res.setHeader('content-type', contentType(abs))
+        // A media element wants a length to report duration and progress.
+        res.setHeader('content-length', String(fs.statSync(abs).size))
         fs.createReadStream(abs).pipe(res)
       })
     },
@@ -71,6 +74,8 @@ interface Scanned {
   mtime: number
   encoding: 'utf8' | 'binary'
   text?: string
+  /** A script the payload carries, when the file is a polyglot. */
+  script?: string
   url: string
 }
 
@@ -100,6 +105,9 @@ function scan(root: string): Scanned[] {
       if (!stat.isFile()) continue
       const encoding = encodingOf(abs, stat.size)
       const text = encoding === 'utf8' ? fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n') : undefined
+      // A picture may carry a script after its end marker. Only the build sees
+      // those bytes, so this is the one place the trailer can be found.
+      const script = encoding === 'binary' ? polyglotScript(fs.readFileSync(abs)) : null
       out.push({
         abs,
         rel,
@@ -109,6 +117,7 @@ function scan(root: string): Scanned[] {
         mtime: stat.mtimeMs,
         encoding,
         text,
+        script: script ?? undefined,
         url: `fs/${rel}`,
       })
     }
@@ -129,6 +138,7 @@ function publicFile(file: Scanned, meta: ReturnType<typeof buildMetadata>) {
     gid: found.gid,
     encoding: file.encoding,
     text: file.text,
+    script: file.script,
     url: file.url,
   }
 }
@@ -136,7 +146,7 @@ function publicFile(file: Scanned, meta: ReturnType<typeof buildMetadata>) {
 function encodingOf(file: string, size: number): 'utf8' | 'binary' {
   const ext = path.extname(file).toLowerCase()
   if (['.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.zip', '.gz'].includes(ext)) return 'binary'
-  if (ext && !TEXT.has(ext)) return 'binary'
+  if (!isTextFile(path.basename(file))) return 'binary'
   if (size > INLINE_LIMIT) return 'binary'
   return 'utf8'
 }
@@ -147,6 +157,17 @@ function contentType(file: string): string {
   if (ext === '.txt' || ext === '') return 'text/plain; charset=utf-8'
   if (ext === '.pdf') return 'application/pdf'
   if (ext === '.json') return 'application/json'
+  if (ext === '.mp3') return 'audio/mpeg'
+  if (ext === '.m4a' || ext === '.aac') return 'audio/aac'
+  if (ext === '.ogg' || ext === '.oga' || ext === '.opus') return 'audio/ogg'
+  if (ext === '.wav') return 'audio/wav'
+  if (ext === '.flac') return 'audio/flac'
+  if (ext === '.png') return 'image/png'
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
+  if (ext === '.gif') return 'image/gif'
+  if (ext === '.webp') return 'image/webp'
+  if (ext === '.svg') return 'image/svg+xml'
+  if (ext === '.ico') return 'image/x-icon'
   return 'application/octet-stream'
 }
 

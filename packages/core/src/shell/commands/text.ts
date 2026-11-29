@@ -33,7 +33,7 @@ export const textCommands: CommandSpec[] = [
     group: 'text',
     summary: 'formatted print',
     usage: 'printf format [arg...]',
-    manual: 'Supports %s %d %%, and \\n in the format.',
+    manual: 'Supports %s %d %%, a width such as %6s or %-6d, and \\n in the format.',
     run(_ctx, args) {
       const format = args[0]
       if (format === undefined) throw new FsError('EINVAL', 'missing format')
@@ -446,22 +446,36 @@ function interpret(text: string): string {
   return out
 }
 
+/**
+ * `%s`, `%d`, `%5s`, `%-5d` and `%%`, left at the given width.
+ *
+ * A width is worth the six lines: a script that prints a table is the most
+ * common thing anyone writes in a shell, and `printf "%6s"` is how it is done.
+ */
 function formatText(format: string, args: string[]): string {
   let index = 0
   let out = ''
   for (let i = 0; i < format.length; i++) {
-    if (format[i] === '%' && format[i + 1] === '%') {
+    if (format[i] !== '%') {
+      out += format[i]
+      continue
+    }
+    if (format[i + 1] === '%') {
       out += '%'
       i += 1
       continue
     }
-    if (format[i] === '%' && (format[i + 1] === 's' || format[i + 1] === 'd')) {
-      const value = args[index++] ?? ''
-      out += format[i + 1] === 'd' ? String(Number(value)) : value
-      i += 1
+    const spec = /^(-?)(\d{0,3})([sd])/.exec(format.slice(i + 1))
+    if (!spec) {
+      out += format[i]
       continue
     }
-    out += format[i]
+    const value = args[index++] ?? ''
+    let text = spec[3] === 'd' ? String(Number(value)) : value
+    const width = Number(spec[2] ?? '0')
+    if (width > 0) text = spec[1] === '-' ? text.padEnd(width) : text.padStart(width)
+    out += text
+    i += spec[0].length
   }
   return out
 }

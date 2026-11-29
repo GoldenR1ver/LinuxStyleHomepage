@@ -60,8 +60,9 @@ export const netCommands: CommandSpec[] = [
     group: 'site',
     summary: 'list listening sockets',
     usage: 'ss [-tuln]',
-    manual: 'Print the sockets this machine is listening on. The HTTP server is the interesting one.',
-    run(_ctx, args) {
+    manual:
+      'Print the sockets this machine is listening on: the HTTP server, sshd, and any port an `nc -l` is holding in this page right now. That last part is real: a listener in another pane shows up here.',
+    run(ctx, args) {
       for (const arg of args) {
         if (!/^-[tuln]+$/.test(arg)) throw new FsError('EINVAL', `invalid option -- ${arg}`)
       }
@@ -70,6 +71,11 @@ export const netCommands: CommandSpec[] = [
         `LISTEN 0      128    ${LOOPBACK}:${HTTP}           0.0.0.0:*      users:(("httpd",pid=1,fd=3))`,
         `LISTEN 0      128    ${LOOPBACK}:22           0.0.0.0:*      users:(("sshd",pid=2,fd=3))`,
       ]
+      for (const port of ctx.rt.net.listening()) {
+        rows.push(
+          `LISTEN 0      1      ${LOOPBACK}:${String(port).padEnd(5)}          0.0.0.0:*      users:(("nc",pid=1,fd=4))`,
+        )
+      }
       return { code: 0, stdout: `${rows.join('\n')}\n` }
     },
   },

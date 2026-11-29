@@ -25,6 +25,12 @@ const PROSE_FILE = /\.(md|txt)$/i
  * One glyph per format, for `ls`. Every value is a single code point inside the
  * emoji block, so displayWidth counts it as two cells and the columns stay even.
  * A name with no extension, or an extension not listed here, gets ICON_FILE.
+ *
+ * Every glyph here has Emoji_Presentation=Yes. A symbol such as the hammer and
+ * wrench defaults to the *text* presentation: it inherits the foreground colour,
+ * so in the light style it is a thin dark mark and in the dark style a thin pale
+ * one. That is the same code point looking like a different glyph in each style,
+ * which is why this table sticks to emoji-first characters.
  */
 const ICON_FILE = '📄'
 const ICON_DIR = '📁'
@@ -193,7 +199,7 @@ export const fileCommands: CommandSpec[] = [
     summary: 'file status',
     usage: 'stat path...',
     manual:
-      'Root ignores the mode bits. Anyone else needs the owner, group, or other bits, and search permission on each parent. A guest can still write only under /tmp/<name> and /var/guestbook/.',
+      'Root ignores the mode bits. Anyone else needs the owner, group, or other bits, and search permission on each parent. A guest can still write only in their own home and /tmp/<name>.',
     run(ctx, args) {
       if (!args.length) throw new FsError('EINVAL', 'missing operand')
       const blocks = args.map((arg) => {
@@ -304,7 +310,7 @@ export const fileCommands: CommandSpec[] = [
     summary: 'copy files',
     usage: 'cp [-r] source... dest',
     manual:
-      'Copying a directory requires -r. A guest can copy a binary file only into /tmp/<name> or /var/guestbook. Root cannot publish a binary file.',
+      'Copying a directory requires -r. A guest can copy a binary file only into their own home or /tmp/<name>. Root cannot publish a binary file.',
     run(ctx, args) {
       const { set, rest } = flags(args, 'rR')
       if (rest.length < 2) throw new FsError('EINVAL', 'missing operand')
@@ -328,7 +334,7 @@ export const fileCommands: CommandSpec[] = [
     usage: 'scp [directory]',
     manual: [
       'Copy files from your computer into the site filesystem. With no argument the files go to the current directory. A file chooser opens in the browser; a path typed at the prompt is not read from your disk.',
-      `Text files up to ${Math.round(MAX_FILE_BYTES / 1024)} KB become ordinary files that cat, cp, mv, md, and mail add can use. Larger or binary files up to ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB stay in this browser, cat refuses them, and wget downloads them. A guest may upload only under /var/guestbook or /tmp/<name>.`,
+      `Text files up to ${Math.round(MAX_FILE_BYTES / 1024)} KB become ordinary files that cat, cp, mv, md, and mail add can use. Larger or binary files up to ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB stay in this browser, cat refuses them, and wget downloads them. A guest may upload only into their own home or /tmp/<name>.`,
     ].join('\n\n'),
     async run(ctx, args) {
       if (args.length > 1) throw new FsError('EINVAL', 'usage: scp [directory]')
@@ -404,7 +410,7 @@ export const fileCommands: CommandSpec[] = [
     summary: 'change mode bits',
     usage: 'chmod mode path...',
     manual:
-      'mode is octal, such as 644 or 0755, or symbolic, such as u+x or go-w. An omitted who means everyone. The owner and root may change the mode. Root is not limited by the bits when reading or writing. A guest can still write only under /tmp/<name> and /var/guestbook/.',
+      'mode is octal, such as 644 or 0755, or symbolic, such as u+x or go-w. An omitted who means everyone. The owner and root may change the mode. Root is not limited by the bits when reading or writing. A guest can still write only in their own home and /tmp/<name>.',
     run(ctx, args) {
       if (args.length < 2) throw new FsError('EINVAL', 'missing operand')
       const spec = args[0] ?? ''
@@ -718,8 +724,8 @@ const ASCII = {
   pad: (last: boolean) => (last ? '    ' : '|   '),
 }
 const ANSI = {
-  branch: (last: boolean) => (last ? '└── ' : '├── '),
-  pad: (last: boolean) => (last ? '    ' : '│   '),
+  branch: (last: boolean) => (last ? 'â””â”€â”€ ' : 'â”œâ”€â”€ '),
+  pad: (last: boolean) => (last ? '    ' : 'â”‚   '),
 }
 const FLAT = {
   branch: (_last: boolean) => '',

@@ -10,10 +10,16 @@ import type { Runtime } from '@home/core/app/runtime'
 import { startApp } from './ui/screen'
 import { applyTheme, initialTheme, watchSystemTheme } from './ui/themes'
 import { installProc } from '@home/core/app/system'
+import { createDevices } from '@home/core/app/devices'
+import { createSockets } from '@home/core/net/socket'
 import './ui/app.css'
-// Every theme file in the folder ships. Adding a name to THEMES and a file beside
-// this one is the whole change: the glob cannot fall out of step with the list,
-// which an explicit import can (terminator.css was once listed but never bundled).
+// The palette is data: each `.theme` file is compiled to CSS by vite/themes.ts,
+// so the colours are in the stylesheet before the first paint and a value typo
+// fails the build instead of blanking the page.
+import 'virtual:theme.css'
+// A theme with rules of its own (a band, a weave) keeps a .css beside its .theme.
+// This glob cannot fall out of step with the folder, which an explicit import can
+// (terminator.css was once listed but never bundled).
 import.meta.glob('./ui/themes/*.css', { eager: true })
 
 const app = document.querySelector('#app')
@@ -67,6 +73,8 @@ try {
     },
     procs: () => [],
     mux: null,
+    devices: createDevices(),
+    net: createSockets(),
   }
   if (app instanceof HTMLElement) app.replaceChildren()
   // /proc, the mount table and the tmpfs that is /tmp.

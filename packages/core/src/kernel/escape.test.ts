@@ -27,4 +27,14 @@ describe('width', () => {
     expect(displayWidth('中文')).toBe(4)
     expect(displayWidth('📚')).toBe(2)
   })
+
+  it('gives a variation selector or a joiner no cell of its own', () => {
+    // 🛠 is text-presentation by default and is written with U+FE0F to force the
+    // emoji glyph; the selector modifies the glyph and must not add a column.
+    expect(displayWidth('🛠\uFE0F')).toBe(2)
+    // A joiner is not measured either, so a joined pair counts its two glyphs.
+    // (This is a cell count, not grapheme clustering: measuring what the font
+    // draws is the browser's job, not the column padder's.)
+    expect(displayWidth('👨\u200D👩')).toBe(4)
+  })
 })

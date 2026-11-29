@@ -2,6 +2,7 @@ import { applyAccounts } from './accounts'
 import { hasCap } from './caps'
 import { basename, dirname, normalize, parentChain } from './path'
 import { buildMetadata } from './perm'
+import { polyglotScript } from './polyglot'
 import { createdMode, modePermits, shippedMode } from './policy'
 import type { Synthetic } from './proc'
 import {
@@ -62,7 +63,7 @@ export interface OverlaySnap {
 export class VirtualFS {
   private local = new Map<string, Entry>()
   private image: Map<string, Node>
-  private synthetic: Synthetic | null = null
+  private synthetics: Synthetic[] = []
   /** The process umask for new files and directories. Default 022. */
   private umask = 0o022
   private ephemeral: string[] = []
@@ -117,7 +118,12 @@ export class VirtualFS {
 
   /** Install the read-only filesystem that generates its own content. */
   setSynthetic(synthetic: Synthetic | null) {
-    this.synthetic = synthetic
+    this.synthetics = synthetic ? [synthetic] : []
+  }
+
+  /** Attach another generated tree, such as `/dev`, beside the first. */
+  addSynthetic(synthetic: Synthetic) {
+    this.synthetics.push(synthetic)
   }
 
   /** The umask used for newly created nodes. */
@@ -135,11 +141,17 @@ export class VirtualFS {
    * `/proc` with an overlay file.
    */
   private refuseSynthetic(path: string) {
-    const root = this.synthetic?.root
-    if (!root) return
-    if (path === root || path.startsWith(`${root}/`)) {
-      throw new FsError('EROFS', 'Read-only file system')
+    for (const synthetic of this.synthetics) {
+      const root = synthetic.root
+      if (path === root || path.startsWith(`${root}/`)) {
+        throw new FsError('EROFS', 'Read-only file system')
+      }
     }
+  }
+
+  /** A device node that accepts but discards writes is not a stored file. */
+  private sinks(path: string): boolean {
+    return this.synthetics.some((synthetic) => synthetic.sink?.(path) === true)
   }
 
   /** The writable layer, minus the session-only paths. This is what gets persisted. */
@@ -286,6 +298,7 @@ export class VirtualFS {
   write(user: User, raw: string, content: string) {
     this.assertTx()
     const path = normalize(raw)
+    if (this.sinks(path)) return
     this.refuseSynthetic(path)
     if (path === '/') throw new FsError('EISDIR', 'Is a directory')
     if (byteLength(content) > MAX_FILE_BYTES) throw new FsError('EINVAL', 'File too large')
@@ -332,6 +345,10 @@ export class VirtualFS {
       content: '',
       encoding: 'binary',
       url,
+      // An uploaded picture can carry a script too. A build-shipped one has its
+      // trailer found at build time; this is the same check for bytes that only
+      // arrived in this browser.
+      script: trailerOfDataUrl(url),
       size,
       mtime: Date.now(),
       mode: prior?.mode ?? createdMode('file', this.umask),
@@ -571,27 +588,27 @@ export class VirtualFS {
     return this.lookup(path).node
   }
 
-  /** The node a reader sees, including the synthetic tree that owns no bytes. */
+  /** The node a reader sees, including the synthetic trees that own no bytes. */
   private visibleFor(user: User, path: string): Node | null {
     const plain = this.visible(path)
     if (plain) return plain
-    const synthetic = this.synthetic
-    if (!synthetic) return null
-    const content = synthetic.file(path, user)
-    if (content !== null) {
-      return {
-        type: 'file',
-        content,
-        encoding: 'utf8',
-        size: byteLength(content),
-        mtime: Date.now(),
-        mode: 0o444,
-        uid: 'root',
-        gid: 'root',
+    for (const synthetic of this.synthetics) {
+      const content = synthetic.file(path, user)
+      if (content !== null) {
+        return {
+          type: 'file',
+          content,
+          encoding: 'utf8',
+          size: byteLength(content),
+          mtime: Date.now(),
+          mode: 0o444,
+          uid: 'root',
+          gid: 'root',
+        }
       }
-    }
-    if (synthetic.list(path, user) !== null) {
-      return { type: 'dir', mtime: 0, mode: 0o555, uid: 'root', gid: 'root' }
+      if (synthetic.list(path, user) !== null) {
+        return { type: 'dir', mtime: 0, mode: 0o555, uid: 'root', gid: 'root' }
+      }
     }
     return null
   }
@@ -608,7 +625,12 @@ export class VirtualFS {
     }
     for (const path of this.image.keys()) consider(path)
     for (const path of this.local.keys()) consider(path)
-    for (const name of this.synthetic?.list(dir, user) ?? []) names.add(name)
+    for (const synthetic of this.synthetics) {
+      for (const name of synthetic.list(dir, user) ?? []) names.add(name)
+      // A generated tree has no bytes in the image, so it still has to be named
+      // by its own mount point; this is what puts /proc and /dev in `ls /`.
+      if (dirname(synthetic.root) === dir) names.add(basename(synthetic.root))
+    }
     return [...names].sort((a, b) => a.localeCompare(b, 'zh-CN'))
   }
 
@@ -629,9 +651,42 @@ export class VirtualFS {
  * `shippedMode`; a path that already exists is left alone, because the build
  * metadata knows better than this fallback does.
  */
-export function installSystemDirs(image: Map<string, Node>) {
-  if (!image.has('/')) image.set('/', emptyDir())
-  for (const dir of ['/tmp', '/root', '/var', '/var/guestbook', '/var/log', '/var/backups', '/srv', '/home', '/etc']) {
+/**
+ * The script a data URL's bytes carry, or undefined.
+ *
+ * An upload is the only place the browser holds a picture's bytes, so it is the
+ * only place a trailer can be read at run time. A URL without `base64,` is not
+ * something this shell produced, and is treated as having no trailer.
+ */
+function trailerOfDataUrl(url: string): string | undefined {
+  const at = url.indexOf('base64,')
+  if (at < 0) return undefined
+  try {
+    const binary = atob(url.slice(at + 'base64,'.length))
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    return polyglotScript(bytes) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function installSystemDirs(image: Map<string, Node>) {  if (!image.has('/')) image.set('/', emptyDir())
+  for (const dir of [
+    '/tmp',
+    '/root',
+    '/var',
+    '/var/guestbook',
+    '/var/log',
+    '/var/backups',
+    '/srv',
+    '/home',
+    '/etc',
+    '/etc/skel',
+    '/usr',
+    '/usr/local',
+    '/usr/local/bin',
+  ]) {
     if (!image.has(dir)) image.set(dir, emptyDir(shippedMode(dir, 'dir')))
   }
 }

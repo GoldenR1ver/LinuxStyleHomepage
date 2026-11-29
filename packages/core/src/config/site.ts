@@ -23,6 +23,21 @@ export interface SiteConfig {
   webhookUrl: string
   /** When true, also POST a digest of guest commands. Off by default. */
   reportVisits: boolean
+  /**
+   * The track `mount speaker` plays when it is given no file, as a path in the
+   * image (`content/`). Empty means the page carries no music, and the device
+   * says so instead of guessing. The bytes live in the filesystem, not in the
+   * code, so `ls`, `stat` and `wget` see the same file the speaker plays.
+   *
+   * Nothing plays on arrival: a visitor hears music only after typing
+   * `mount speaker`, so the page never makes noise on its own.
+   */
+  bgm: string
+  /**
+   * The level `mount speaker` starts at, 0 to 100. A reader can move it for the
+   * session with `mount speaker volume N`; a refresh returns to this number.
+   */
+  speakerVolume: number
 }
 
 export const site: SiteConfig = {
@@ -35,6 +50,12 @@ export const site: SiteConfig = {
   // recipient address receives the letter.
   webhookUrl: 'https://formspree.io/f/meaganpk',
   reportVisits: false,
+  // Rumer, "Long Long Day". The bytes are content/home/owner/music/, so the
+  // shell can list and download the very file the speaker plays. Set to '' to
+  // ship no music at all: `mount speaker` then says so instead of guessing.
+  bgm: '/home/owner/music/long-long-day.mp3',
+  // Quiet: a reader who mounts the speaker still has to turn it up.
+  speakerVolume: 10,
 }
 
 export function publicHome(config: Pick<SiteConfig, 'owner'> = site): string {

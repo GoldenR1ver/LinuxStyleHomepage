@@ -24,6 +24,12 @@ export interface FileNode {
   encoding: 'utf8' | 'binary'
   /** URL in the build output. Binary files download from here and stay out of memory. */
   url?: string
+  /**
+   * A script this file carries after its payload, as a JPEG may carry one after
+   * its end-of-image marker. Found at build time, because the browser never sees
+   * the bytes of a shipped binary. See `kernel/polyglot.ts`.
+   */
+  script?: string
   size: number
   mtime: number
   mode: number

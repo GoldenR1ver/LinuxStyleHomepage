@@ -3,11 +3,12 @@ import { padEndDisplay, displayWidth } from '../../kernel/text'
 import { stripLinks } from '../../kernel/text'
 import { FsError } from '../../kernel/vfs'
 import type { PaneDir } from '../../mux/mux'
+import { checkToken, isDarkGround, parseTheme, resolve, type Theme } from '../../style/theme'
 import type { ShellCtx } from '../context'
 import type { CommandResult } from '../context'
 import type { CommandSpec } from './types'
 import { mailCommand } from './mail'
-import { link, linkPath, resolvePath } from './helpers'
+import { errorMessage, link, linkPath, resolvePath } from './helpers'
 
 export const siteCommands: CommandSpec[] = [
   {
@@ -22,31 +23,90 @@ export const siteCommands: CommandSpec[] = [
       // front page and the owner's content is not hard-coded here.
       const home = ctx.user.home
       const notes = `${home}/notes`
-      const rows: string[] = []
-      const row = (label: string, path: string, note = '') => {
-        const head = col(label, 22) + col(note, 13)
-        rows.push(linkPath(ctx, path, `${head}${path}`))
+      // Two passes: collect the rows, then size the two columns to what is in
+      // them. A fixed 22-cell column breaks as soon as one name is longer, and a
+      // path that starts one cell early is the kind of thing a reader notices
+      // before they notice the content.
+      const entries: { label: string; path: string; note: string }[] = []
+      const row = (label: string, path: string, note = '') => entries.push({ label, path, note })
+      // A path that does not exist gets no row: a guest has no projects, and an
+      // empty heading would promise a listing `ls` cannot open.
+      const rowIf = (path: string, label: string, note = '') => {
+        if (kind(ctx, path) === null) return
+        row(label, path, note)
       }
-      rows.push(`${ctx.user.name}@${ctx.env.HOSTNAME ?? 'home'}: index`)
-      rows.push('')
+
+      // The guestbook is this home: the first thing a visitor should see is the
+      // directory they are standing in, not one they have to find.
+      const files = list(ctx, home).filter((name) => kind(ctx, `${home}/${name}`) === 'file')
+      const mine = files.some((name) => name.endsWith('.txt'))
+      row('🏠  this directory', home, mine ? 'leave a note' : 'yours to write in')
+
       const projects = `${home}/works/projects`
       const researches = `${home}/works/researches`
-      row('🛠  projects', projects, plural(count(ctx, projects), 'folder', 'folders'))
-      row('📄  researches', researches, plural(count(ctx, researches), 'paper', 'papers'))
-      row('📚  notes', notes)
+      rowIf(projects, '🧰  projects', plural(count(ctx, projects), 'folder', 'folders'))
+      rowIf(researches, '📄  researches', plural(count(ctx, researches), 'paper', 'papers'))
+      rowIf(notes, '📚  notes')
       for (const topic of list(ctx, notes)) {
         const path = `${notes}/${topic}`
         if (kind(ctx, path) !== 'dir') continue
         const label = `  📁 ${topic}`
         row(label, path, plural(count(ctx, path), 'entry', 'entries'))
       }
-      for (const name of list(ctx, home)) {
-        const path = `${home}/${name}`
-        if (kind(ctx, path) !== 'file') continue
-        row(`${/\.pdf$/i.test(name) ? '📎' : '📄'}  ${name}`, path)
+      for (const name of files) {
+        row(`${/\.pdf$/i.test(name) ? '📎' : name.endsWith('.json') ? '🧩' : '📄'}  ${name}`, `${home}/${name}`)
+      }
+
+      // Someone else's shelf: the owner's home and ada's are readable, so a
+      // guest standing in their own directory has somewhere to go next.
+      const others = [
+        ['/home/owner', '👤  owner', 'notes, works, music'],
+        ['/home/ada', '👤  ada', 'my friend, don\'t read it~'],
+      ] as const
+      const reachable = others.filter(([path]) => path !== home && kind(ctx, path) === 'dir')
+      const shelves = reachable.map(([path, label, note]) => ({ label, path, note }))
+
+      const tail: { label: string; path: string; note: string }[] = []
+      if (kind(ctx, `${home}/music`) === 'dir') {
+        tail.push({ label: '🎵  music', path: `${home}/music`, note: 'mount speaker' })
+      }
+      if (kind(ctx, '/usr/share/fortune') === 'dir') {
+        tail.push({ label: '🍪  proverbs', path: '/usr/share/fortune', note: 'fortune | cowsay' })
+      }
+      if (kind(ctx, '/usr/share/cowsay') === 'dir') {
+        tail.push({ label: '🐄  cows', path: '/usr/share/cowsay', note: 'cowsay -l' })
+      }
+      if (kind(ctx, '/usr/share/figlet') === 'dir') {
+        tail.push({ label: '🔠  typefaces', path: '/usr/share/figlet', note: 'figlet -L' })
+      }
+      tail.push({ label: '🔌  devices', path: '/dev', note: 'mount style' })
+
+      const all = [...entries, ...shelves, ...tail]
+      // Size the columns to what is in them, then fit them to the pane. The path
+      // is the column a reader came for, so an overflow takes space from the
+      // note first and only then from the label; nothing is cut until the row
+      // genuinely cannot fit.
+      const pathW = Math.max(...all.map((entry) => displayWidth(entry.path)))
+      let labelW = Math.min(32, Math.max(18, ...all.map((entry) => displayWidth(entry.label))))
+      let noteW = Math.min(30, Math.max(0, ...all.map((entry) => displayWidth(entry.note))))
+      const budget = Math.max(40, ctx.columns || 80)
+      while (labelW + noteW + pathW + 4 > budget && noteW > 0) noteW -= 1
+      while (labelW + noteW + pathW + 4 > budget && labelW > 12) labelW -= 1
+      const line = (entry: { label: string; path: string; note: string }) => {
+        // Two spaces between the columns, so an elided label cannot run into the
+        // next cell and the eye gets a gap to follow.
+        const head = `${fit(entry.label, labelW)}  ${noteW ? `${fit(entry.note, noteW)}  ` : ''}`
+        return linkPath(ctx, entry.path, `${head}${entry.path}`)
+      }
+
+      const rows: string[] = [`${ctx.user.name}@${ctx.env.HOSTNAME ?? 'home'}: index`, '']
+      for (const entry of entries) rows.push(line(entry))
+      if (shelves.length) {
+        rows.push('')
+        for (const entry of shelves) rows.push(line(entry))
       }
       rows.push('')
-      row('💬  guestbook', '/var/guestbook', 'leave a note')
+      for (const entry of tail) rows.push(line(entry))
       rows.push('')
       rows.push(`Use ${link('index', 'index')} to print this again.`)
       return { code: 0, stdout: `${rows.join('\n')}\n` }
@@ -208,60 +268,204 @@ export const siteCommands: CommandSpec[] = [
   {
     name: 'style',
     group: 'site',
-    summary: 'list or change the visual style',
-    usage: 'style [-l] [number|name|auto]',
-    manual:
-      'With no argument, switch to the next style. A number picks one by index, counting from 0: "style 0" is the light paper style, "style 1" the dark terminal style. A name works too, and "style -l" prints the numbers. "style auto" forgets the choice and follows the browser, so the page opens light or dark to match the machine it is read on. The page switches at once and remembers the choice in this browser; a real terminal cannot restyle itself.',
+    summary: 'list, change or adjust the visual style',
+    usage: 'style [-l] [number|name|auto|set|get|reset|dump] [token value...]',
+    manual: [
+      'With no argument, switch to the next style. A number picks one by index, counting from 0: "style 0" is the light paper style, "style 1" the dark terminal style. A name works too, and "style -l" prints the numbers. "style auto" forgets the choice and follows the browser, so the page opens light or dark to match the machine it is read on.',
+      'A style is a table of values, so a single element can be changed without a second stylesheet:',
+      '  style get                 print the values in force',
+      '  style get --bg            print one value',
+      '  style set --bg=#fafafa   overlay one or more values on the current style (quote a colour, or use =)',
+      '  style reset               drop the overlay and use the file again',
+      '  style dump                print the current values as a .theme file, ready for "style dump > mine.theme"',
+      'The token names are the ones app.css reads (--bg, --fg, --accent, --rule-w, ...); "style get" prints all of them. A value is validated here, so a typo is caught before it reaches the page. "mount style file.theme" applies a whole file the same way. Every use attaches /dev/style; "style auto" detaches it.',
+    ].join('\n'),
     run(ctx, args) {
-      const host = ctx.host.style
-      if (!host) return { code: 1, stderr: 'style: this terminal cannot restyle itself\n' }
-      const names = [...host.list()]
-      const nowhere = names.length ? `try 0-${names.length - 1}` : 'this build carries no style'
-
-      const listing = () => {
-        const now = host.current()
-        const rows = names.map((name, index) => {
-          const mark = name === now ? '*' : ' '
-          return `  ${mark} ${index}  ${col(name, 12)}`
-        })
-        return `styles:\n${rows.join('\n')}\n`
-      }
-
-      const apply = (name: string): CommandResult => {
-        if (!host.set(name)) return { code: 1, stderr: `style: ${name}: not found; ${nowhere}\n` }
-        return { code: 0, stdout: `style: ${name}\n` }
-      }
-
       const arg = (args[0] ?? '').trim()
-      if (arg === '-l' || arg === '--list') return { code: 0, stdout: listing() }
-      if (!arg) {
-        // A bare call walks the list, which is how you try a palette you cannot name.
-        const from = names.indexOf(host.current())
-        const next = names[(from + 1) % names.length]
-        if (!next) return { code: 1, stderr: `style: ${nowhere}\n` }
-        return apply(next)
-      }
-      if (arg === 'auto') {
-        if (!host.auto) return { code: 1, stderr: 'style: this page cannot follow the browser\n' }
-        return { code: 0, stdout: `style: auto (${host.auto()})\n` }
-      }
-      if (/^\d+$/.test(arg)) {
-        const name = names[Number(arg)]
-        if (!name) {
-          return { code: 1, stderr: `style: ${arg}: out of range; 0-${names.length - 1}\n` }
-        }
-        return apply(name)
-      }
-      return apply(arg)
+      if (arg === '-l' || arg === '--list') return styleList(ctx)
+      if (arg === 'set') return styleSet(ctx, args.slice(1))
+      if (arg === 'get' || arg === 'show') return styleGet(ctx, args.slice(1))
+      if (arg === 'reset') return styleReset(ctx)
+      if (arg === 'dump') return styleDump(ctx)
+      return styleApply(ctx, arg)
     },
   },
 ]
+
+/** `style -l`: the names this build carries, in index order. */
+export function styleList(ctx: ShellCtx): CommandResult {
+  const host = ctx.host.style
+  if (!host) return { code: 1, stderr: 'style: this terminal cannot restyle itself\n' }
+  const names = [...host.list()]
+  const now = host.current()
+  const rows = names.map((name, index) => {
+    const mark = name === now ? '*' : ' '
+    return `  ${mark} ${index}  ${col(name, 12)}`
+  })
+  return { code: 0, stdout: `styles:\n${rows.join('\n')}\n` }
+}
+
+/**
+ * Apply one style. An empty argument walks to the next name; `auto` forgets the
+ * choice and detaches the device, which is why `umount style` is just this.
+ * Both `style` and `mount style` land here, so the two cannot drift.
+ */
+export function styleApply(ctx: ShellCtx, arg: string): CommandResult {
+  const host = ctx.host.style
+  if (!host) return { code: 1, stderr: 'style: this terminal cannot restyle itself\n' }
+  const names = [...host.list()]
+  const nowhere = names.length ? `try 0-${names.length - 1}` : 'this build carries no style'
+
+  const apply = (name: string): CommandResult => {
+    if (!host.set(name)) return { code: 1, stderr: `style: ${name}: not found; ${nowhere}\n` }
+    ctx.rt.devices.set('style', name)
+    return { code: 0, stdout: `style: ${name}\n` }
+  }
+
+  if (!arg) {
+    // A bare call walks the list, which is how you try a palette you cannot name.
+    const from = names.indexOf(host.current())
+    const next = names[(from + 1) % names.length]
+    if (!next) return { code: 1, stderr: `style: ${nowhere}\n` }
+    return apply(next)
+  }
+  if (arg === 'auto') {
+    if (!host.auto) return { code: 1, stderr: 'style: this page cannot follow the browser\n' }
+    const name = host.auto()
+    // `auto` means "no explicit choice", so the device is no longer attached.
+    ctx.rt.devices.remove('style')
+    return { code: 0, stdout: `style: auto (${name})\n` }
+  }
+  if (/^\d+$/.test(arg)) {
+    const name = names[Number(arg)]
+    if (!name) {
+      return { code: 1, stderr: `style: ${arg}: out of range; 0-${names.length - 1}\n` }
+    }
+    return apply(name)
+  }
+  return apply(arg)
+}
+
+/** `style set --bg #fafafa --rule #ddd`: validated one pair at a time. */
+export function styleSet(ctx: ShellCtx, args: string[]): CommandResult {
+  const host = ctx.host.style
+  if (!host) return { code: 1, stderr: 'style: this terminal cannot restyle itself\n' }
+  if (!host.apply) return { code: 1, stderr: 'style: this page cannot apply a token table\n' }
+  if (!args.length) return { code: 1, stderr: 'style: usage: style set --bg #fafafa [--fg #000 ...]\n' }
+
+  const values: Record<string, string> = {}
+  for (let i = 0; i < args.length; i++) {
+    const raw = args[i] ?? ''
+    // `--bg=#fafafa` is one word, which is the only form that works with a
+    // colour: the shell reads a word that begins with # as a comment.
+    const eq = raw.indexOf('=')
+    const token = eq > 0 ? raw.slice(0, eq) : raw
+    if (!token.startsWith('--')) {
+      return { code: 1, stderr: `style: set: ${token}: a token starts with --; try style get\n` }
+    }
+    const value = eq > 0 ? raw.slice(eq + 1) : args[++i]
+    if (value === undefined || value === '') return { code: 1, stderr: `style: set: ${token} has no value\n` }
+    const problem = checkToken(token, value, host.tokens ? Object.keys(host.tokens()) : [])
+    if (problem) return { code: 1, stderr: `style: set: ${problem}\n` }
+    values[token] = value
+  }
+
+  if (!host.apply(values)) return { code: 1, stderr: 'style: set: the page refused these values\n' }
+  ctx.rt.devices.set('style', host.current(), { override: String(Object.keys(values).length) })
+  const rows = Object.entries(values).map(([key, value]) => `${key}: ${value}`)
+  return { code: 0, stdout: `style: applied ${rows.length} value${rows.length === 1 ? '' : 's'}\n${rows.join('\n')}\n` }
+}
+
+/** `style get [--token]`: the values the page is rendering with. */
+export function styleGet(ctx: ShellCtx, args: string[]): CommandResult {
+  const host = ctx.host.style
+  if (!host?.tokens) return { code: 1, stderr: 'style: this page cannot report its values\n' }
+  const all = host.tokens()
+  const only = args[0]
+  if (only) {
+    if (!only.startsWith('--')) return { code: 1, stderr: `style: get: ${only}: a token starts with --\n` }
+    const value = all[only]
+    if (value === undefined) return { code: 1, stderr: `style: get: ${only}: not a token\n` }
+    return { code: 0, stdout: `${value}\n` }
+  }
+  const names = Object.keys(all).sort()
+  const rows = names.map((name) => `  ${padEndDisplay(name, 20)}${all[name]}`)
+  return { code: 0, stdout: `${rows.join('\n')}\n` }
+}
+
+/** `style reset`: forget the overlay, keep the chosen style. */
+export function styleReset(ctx: ShellCtx): CommandResult {
+  const host = ctx.host.style
+  if (!host?.reset) return { code: 1, stderr: 'style: this page cannot drop an overlay\n' }
+  if (!host.reset()) return { code: 1, stderr: 'style: reset: the page refused\n' }
+  const name = host.current()
+  ctx.rt.devices.set('style', name)
+  return { code: 0, stdout: `style: ${name}, with the file's own values\n` }
+}
+
+/**
+ * `style dump`: the values in force as a `.theme` file.
+ *
+ * This is the round trip the split was built for: read the page, edit the file,
+ * mount it again. Because the output is exactly what `parseTheme` accepts, a
+ * `style dump > mine.theme` is already a valid theme.
+ */
+export function styleDump(ctx: ShellCtx): CommandResult {
+  const host = ctx.host.style
+  if (!host?.tokens) return { code: 1, stderr: 'style: this page cannot report its values\n' }
+  const all = host.tokens()
+  const ground = resolve(all, '--bg') ?? '#ffffff'
+  const scheme = isDarkGround(ground) ? 'dark' : 'light'
+  const rows = Object.entries(all).map(([key, value]) => `${key}: ${value}`)
+  return {
+    code: 0,
+    stdout: `# ${host.current()} as this page renders it; save as name.theme and mount it back.\nscheme: ${scheme}\n\n${rows.join('\n')}\n`,
+  }
+}
+
+/**
+ * Apply a whole `.theme` file from the filesystem.
+ *
+ * The file is untrusted input, so it goes through the same parser the build
+ * uses: a token outside the vocabulary, a value of the wrong kind, or anything
+ * that could fetch a URL is refused with the line number. Nothing is written
+ * back, so a mounted file only ever changes this pane's appearance.
+ */
+export function styleMountFile(ctx: ShellCtx, path: string): CommandResult {
+  const host = ctx.host.style
+  if (!host) return { code: 1, stderr: 'mount: style: this terminal cannot restyle itself\n' }
+  if (!host.apply) return { code: 1, stderr: 'mount: style: this page cannot apply a token table\n' }
+  const full = resolvePath(ctx, path)
+  let text: string
+  try {
+    const node = ctx.rt.fs.read(ctx.user, full)
+    if (node.encoding !== 'utf8') return { code: 1, stderr: `mount: style: ${path}: binary file\n` }
+    text = node.content
+  } catch (err) {
+    return { code: 1, stderr: `mount: style: ${path}: ${errorMessage(err)}\n` }
+  }
+  let theme: Theme
+  try {
+    theme = parseTheme(basename(full).replace(/\.theme$/, ''), text)
+  } catch (err) {
+    return { code: 1, stderr: `mount: style: ${path}: ${errorMessage(err)}\n` }
+  }
+  if (!host.apply(theme.tokens)) return { code: 1, stderr: 'mount: style: the page refused this table\n' }
+  const count = Object.keys(theme.tokens).length
+  ctx.rt.devices.set('style', basename(full), { values: String(count) })
+  return { code: 0, stdout: `style: ${basename(full)} (${count} values, ${theme.scheme})\n` }
+}
 
 function mimeOf(name: string): string {
   if (name.endsWith('.md')) return 'text/markdown;charset=utf-8'
   if (name.endsWith('.txt')) return 'text/plain;charset=utf-8'
   if (name.endsWith('.pdf')) return 'application/pdf'
   if (name.endsWith('.json')) return 'application/json'
+  if (name.endsWith('.mp3')) return 'audio/mpeg'
+  if (name.endsWith('.m4a') || name.endsWith('.aac')) return 'audio/aac'
+  if (name.endsWith('.ogg') || name.endsWith('.oga') || name.endsWith('.opus')) return 'audio/ogg'
+  if (name.endsWith('.wav')) return 'audio/wav'
+  if (name.endsWith('.flac')) return 'audio/flac'
   return 'application/octet-stream'
 }
 
@@ -307,4 +511,22 @@ function plural(value: number, one: string, many: string): string {
 /** Pad to a column, keeping at least one space when the text is wider than the column. */
 function col(text: string, width: number): string {
   return padEndDisplay(text, width) + (displayWidth(text) >= width ? ' ' : '')
+}
+
+/**
+ * Fit text into exactly `width` cells: elide with `…` when it is too long, pad
+ * when it is short. A column that silently overflowed would move every cell
+ * after it, which is what makes a table stop being a table.
+ */
+function fit(text: string, width: number): string {
+  if (displayWidth(text) <= width) return padEndDisplay(text, width)
+  if (width <= 1) return '…'
+  let out = ''
+  // Build the visible part cell by cell, so a wide character is dropped whole
+  // instead of being cut in half.
+  for (const char of text) {
+    if (displayWidth(out + char) > width - 1) break
+    out += char
+  }
+  return `${out}…${' '.repeat(Math.max(0, width - displayWidth(out) - 1))}`
 }

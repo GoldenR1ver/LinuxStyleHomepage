@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url'
 import { applyAccounts, ROOT } from '@home/core/kernel/accounts'
 import { createShell } from '@home/core/app/session'
 import type { Runtime } from '@home/core/app/runtime'
+import { createDevices } from '@home/core/app/devices'
+import { createSockets } from '@home/core/net/socket'
 import { installProc } from '@home/core/app/system'
 import { runProfile } from '@home/core/app/profile'
 import { site } from '@home/core/config/site'
@@ -29,10 +31,11 @@ import { createOutbox } from '@home/core/remote/outbox'
 import type { ShellCtx } from '@home/core/shell/context'
 import type { CommandResult } from '@home/core/shell/context'
 import { runLine } from '@home/core/shell/runner'
+import { isTextFile } from '@home/core/kernel/formats'
+import { polyglotScript } from '@home/core/kernel/polyglot'
 
 const REPO = fileURLToPath(new URL('../../..', import.meta.url))
 const CONTENT = resolve(REPO, 'content')
-const TEXT = new Set(['.md', '.txt', '.log', '.json', '.csv', '.html', '.yml', '.yaml', '.sh', ''])
 
 /** Build the in-memory image from the real content/ tree. The only filesystem glue. */
 function buildImage(dir: string): Map<string, Node> {
@@ -49,7 +52,7 @@ function buildImage(dir: string): Map<string, Node> {
         visit(full)
         continue
       }
-      const textual = TEXT.has(extname(name)) && stat.size <= 500_000
+      const textual = isTextFile(name) && stat.size <= 500_000
       shape.set(path, {
         kind: 'file',
         abs: full,
@@ -79,6 +82,8 @@ function buildImage(dir: string): Map<string, Node> {
       content: node.text ?? '',
       encoding: node.text === undefined ? 'binary' : 'utf8',
       url: node.text === undefined ? `file://${node.abs}` : undefined,
+      // A trailer is found from the bytes, which the CLI has on disk.
+      script: node.text === undefined ? (polyglotScript(readFileSync(node.abs)) ?? undefined) : undefined,
       size: node.size,
       mtime: node.mtime,
       mode: found.mode,
@@ -91,11 +96,6 @@ function buildImage(dir: string): Map<string, Node> {
   return image
 }
 
-function extname(name: string): string {
-  const cut = name.lastIndexOf('.')
-  return cut < 0 ? '' : name.slice(cut).toLowerCase()
-}
-
 function runtime(): Runtime {
   const fs = new VirtualFS(buildImage(CONTENT))
   return {
@@ -106,6 +106,8 @@ function runtime(): Runtime {
     persist: async () => {},
     procs: () => [],
     mux: null,
+    devices: createDevices(),
+    net: createSockets(),
   }
 }
 

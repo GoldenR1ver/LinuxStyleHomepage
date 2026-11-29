@@ -9,6 +9,10 @@ export EDITOR=vim
 export PAGER=less
 export LANG=C.UTF-8
 
+# /usr/local/bin holds the scripts this machine ships: tour, garden, rain, skin.
+# A file there that starts with #! runs by its bare name.
+export PATH=/usr/local/bin:/bin
+
 alias grep='grep -n'
 alias df='df -h'
 

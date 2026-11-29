@@ -1,6 +1,8 @@
 import { site } from './config/site'
 import { ROOT, lookupUser } from './kernel/accounts'
 import { installProc } from './app/system'
+import { createDevices } from './app/devices'
+import { createSockets } from './net/socket'
 import { createShell } from './app/session'
 import type { Runtime } from './app/runtime'
 import type { User } from './kernel/types'
@@ -53,6 +55,8 @@ export function boot(options?: {
   secret?: string | null
   secretQueue?: (string | null)[]
   webhook?: boolean
+  /** The default track `mount speaker` plays. Empty means the fixture has none. */
+  bgm?: string
   picked?: PickedFile[] | null
   files?: Record<string, string>
 }) {
@@ -64,13 +68,19 @@ export function boot(options?: {
   const user = (options?.user ? lookupUser(fs, options.user.name) : null) ?? options?.user ?? guest('ada')
   const mail = new MemoryMail(Boolean(options?.webhook))
   const rt: Runtime = {
-    site: { ...site, webhookUrl: options?.webhook ? 'https://example.test/hook' : '' },
+    site: {
+      ...site,
+      webhookUrl: options?.webhook ? 'https://example.test/hook' : '',
+      bgm: options?.bgm ?? '',
+    },
     fs,
     mail,
     outbox: createOutbox(),
     persist: async () => {},
     procs: () => [],
     mux: null,
+    devices: createDevices(),
+    net: createSockets(),
   }
   installProc(rt)
   const ctx = createShell(rt, user, user.home)

@@ -8,6 +8,8 @@ import type { ShellCtx } from './context'
 import { expandAlias, expandWord } from './expand'
 import { checkBody, MAX_FUNCTION_DEPTH, MAX_FUNCTIONS, readDefinition, RESERVED } from './function'
 import { writeFile } from './commands/helpers'
+import { runScript, scriptOnPath } from './commands/run'
+import { tcpTarget, type Wire } from '../net/socket'
 import type { ListItem, Redirect, Segment, Word } from './parser'
 import { parse } from './parser'
 import type { CommandResult } from './context'
@@ -161,6 +163,18 @@ async function runSegment(
         return { ...redirected, stderr: `${redirected.stderr ?? ''}${note}` }
       }
       ctx.rt.fs.abort()
+      // A file on PATH that starts with "#!" is a script, the way a shebang
+      // makes a file executable: `tour` runs /usr/local/bin/tour.
+      const script = scriptOnPath(ctx, name)
+      if (script) {
+        const output = await runScript(ctx, script, args.slice(1), {})
+        const writes = segment.mergeStderr || segment.redirects.some((redirect) => redirect.op !== '<')
+        if (!writes) return output
+        ctx.rt.fs.begin()
+        const redirected = applyRedirects(ctx, segment, output)
+        const note = await seal(ctx)
+        return { ...redirected, stderr: `${redirected.stderr ?? ''}${note}` }
+      }
       return { code: 127, stderr: `sh: ${name}: command not found\n` }
     }
     let stdin = piped ? incoming : ''
@@ -174,14 +188,37 @@ async function runSegment(
       }
       stdin = text
     }
+
+    // A `/dev/tcp/HOST/PORT` redirect is a connection, not a file. Open it before
+    // the command runs, so `0>&1` can hand the same channel to stdin.
+    const wire = openRedirectWire(ctx, segment)
+    if ('problem' in wire) {
+      ctx.rt.fs.abort()
+      return { code: 1, stderr: `sh: ${wire.problem}\n` }
+    }
+    if (segment.stdinFromStdout && !wire.open) {
+      ctx.rt.fs.abort()
+      return { code: 1, stderr: 'sh: 0>&1 needs fd 1 to be a socket; give it /dev/tcp/HOST/PORT\n' }
+    }
+
     const elevated = execIdentity(ctx, name)
     const previous = ctx.user
+    const previousWire = ctx.wire
     let result
     try {
       if (elevated) ctx.user = elevated
+      if (wire.open) ctx.wire = wire.open
       result = await spec.run(ctx, args.slice(1), stdin)
+      // Everything the command printed went down the wire; the pane stays quiet,
+      // which is exactly what a shell on the far end of a socket looks like.
+      if (wire.open && result && (result.stdout || result.stderr)) {
+        wire.open.write(`${result.stdout ?? ''}${result.stderr ?? ''}`)
+        result = { ...result, stdout: '', stderr: '', pager: undefined }
+      }
     } finally {
       if (elevated) ctx.user = previous
+      ctx.wire = previousWire
+      wire.open?.close()
     }
     if ((result.code ?? 0) !== 0) {
       ctx.rt.fs.abort()
@@ -288,6 +325,41 @@ function readInput(ctx: ShellCtx, redirect: Redirect): string {
   return node.content
 }
 
+/**
+ * Open the connection a segment's `/dev/tcp` redirect names, if it has one.
+ *
+ * A socket path is never a file: it has to be intercepted before the command
+ * runs, and removed from the redirect list, or the write would try to create a
+ * file called `/dev/tcp/...`. One connection per command is enough, and a
+ * second path is a mistake worth naming rather than silently ignoring.
+ */
+function openRedirectWire(ctx: ShellCtx, segment: Segment): { open: Wire | null } | { problem: string } {
+  const targets: string[] = []
+  for (const redirect of segment.redirects) {
+    if (redirect.fd === 0) continue
+    const paths = expandWord(redirect.target, ctx)
+    const path = paths.length === 1 ? paths[0] ?? '' : ''
+    if (tcpTarget(path)) targets.push(path)
+  }
+  if (!targets.length) return { open: null }
+  const seen = new Set(targets)
+  if (seen.size > 1) return { problem: `sh: one connection per command; got ${[...seen].join(' and ')}` }
+  const path = targets[0] ?? ''
+  const target = tcpTarget(path)
+  if (!target) return { problem: `${path}: not a socket path` }
+  const wire = ctx.rt.net.connect(target.port)
+  if (!wire) return { problem: `connect to ${target.host} port ${target.port}: Connection refused` }
+  return { open: wire }
+}
+
+/** Redirects that are not socket targets: the ones `applyRedirects` should write. */
+function fileRedirects(segment: Segment): Redirect[] {
+  return segment.redirects.filter((redirect) => {
+    const word = redirect.target.parts.map((part) => part.raw).join('')
+    return !tcpTarget(word)
+  })
+}
+
 function applyRedirects(ctx: ShellCtx, segment: Segment, result: CommandResult): CommandResult {
   let stdout = result.stdout ?? ''
   let stderr = result.stderr ?? ''
@@ -295,8 +367,9 @@ function applyRedirects(ctx: ShellCtx, segment: Segment, result: CommandResult):
     stdout += stderr
     stderr = ''
   }
-  const output = segment.redirects.filter((redirect) => redirect.fd === 1 && redirect.op !== '<')
-  const errors = segment.redirects.filter((redirect) => redirect.fd === 2 && redirect.op !== '<')
+  const fileOnly: Segment = { ...segment, redirects: fileRedirects(segment) }
+  const output = fileOnly.redirects.filter((redirect) => redirect.fd === 1 && redirect.op !== '<')
+  const errors = fileOnly.redirects.filter((redirect) => redirect.fd === 2 && redirect.op !== '<')
   const errorTarget = errors[errors.length - 1]
   if (errorTarget) {
     writeFile(ctx.rt.fs, ctx.user, onePath(ctx, errorTarget.target), stripLinks(stderr), errorTarget.op === '>>')

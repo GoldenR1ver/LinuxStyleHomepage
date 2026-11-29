@@ -1,0 +1,11 @@
+# default cow
+#
+# `$eyes`, `$tongue` and `$thoughts` are filled in by cowsay: the eyes are
+# whatever -e says, the tongue is whatever -T says, and the thoughts mark is
+# the backslash that ties a bubble to the head. Everything else is the art.
+
+        $thoughts   ^__^
+         $thoughts  ($eyes)\_______
+            (__)\       )\/\
+             $tongue ||----w |
+                ||     ||

@@ -5,10 +5,29 @@
 /home/owner            owner:staff    0755
 /srv/reading-room      root:readers   0750
 /srv/reading-room/README.txt root:readers 0640
-/var/backups           root:root      0755
-/var/backups/shadow.bak root:root     0644
 /var/log/auth.log      root:root      0644
 /root/backup/id_rsa    root:root      0600
 # A real setuid root binary. `passwd` writes /etc/shadow (0600) only because
 # exec of this file raises the effective uid to 0.
 /bin/passwd            root:root      4755
+# Ada keeps the machine. Her home is readable so a visitor can look around; the
+# files inside stay 0644, and nothing there is writable by anyone but her.
+/home/ada              ada:ada        0755
+/home/ada/message.json ada:ada        0644
+/home/ada/hello.log    ada:ada        0644
+# The skeleton a new home starts with: the guide, and a sample note.
+/etc/skel              root:root      0755
+/etc/skel/about.txt    root:root      0644
+# The scripts this machine ships. World-readable text, not executable binaries:
+# the shell runs a #! file on PATH by name.
+/usr/local/bin/tour    root:root      0644
+/usr/local/bin/garden  root:root      0644
+/usr/local/bin/rain    root:root      0644
+/usr/local/bin/skin    root:root      0644
+/usr/local/bin/campfire root:root     0644
+# The toys' material. Fortune files are entries separated by %, cow files are
+# ASCII art; both are ordinary text so a reader may add one with vim.
+/usr/share/cowsay      root:root      0755
+/usr/share/fortune     root:root      0755
+# A figlet typeface is text, and `cat` on one shows the letters themselves.
+/usr/share/figlet      root:root      0755
