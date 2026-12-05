@@ -141,7 +141,8 @@ Scripts and art
   A file on PATH that starts with #! runs by its bare name.
 
 Toys
-  [1;33mfortune | cowsay[0m             a proverb, said by a cow  fortune | cowthink               ...thought, with small circles
+  [1;33mfortune | cowsay[0m             a proverb, said by a cow
+  fortune | cowthink               ...thought, with small circles
   fortune | cowsay | lolcat        and in rainbow
   [1;33mfortune | figlet[0m             the same proverb, set in a typeface
   figlet -L                        the fonts in /usr/share/figlet
@@ -235,19 +236,24 @@ function metaCommands(all: CommandSpec[]): CommandSpec[] {
           if (!spec) return { code: 1, stderr: `help: ${name}: not found\n` }
           return { code: 0, stdout: `${spec.name} - ${spec.summary}\n  ${spec.usage}\n\n${spec.manual}\n` }
         }
-        const intro = `\x1b[1mhome\x1b[0m  a site you read through a shell.
-Use the shell in whatever way feels comfortable to you.
-Present every element through commands and files.
-Of course, you may not end up using all of the commandsâ€”just skip them!
-Type 'q' to exit the guide, 'space' to page down, 'b' to page up, 'j' to line down, 'k' to line up.
+        const intro = `\x1b[1mhome\x1b[0m  a personal homepage you read through a shell.
+The front page is printed on arrival; every numbered row is clickable.
 
-\x1b[34mQuick Start
-- Type 'index' to see the map again. Every path is clickable.
-- Type 'ls' to see the files and folders in this path.
-- Type 'cat about.txt' to read the introduction to this page.
-- Type 'pdf me.pdf' to see my resume.
-- Type 'cd /home/owner/works/projects' to see all my projects.
-- Type 'help <command>' for one entry, 'man <command>' for the long form.\x1b[0m`
+\x1b[34mColumns
+  home        the statement and the index
+  work        honors, current work, archive, research
+  notes       reading notes, one click per note
+  log         how this machine was built
+  about       the longer statement, CV and contact
+  index       the map of the sections and the directories behind them
+
+Keys
+  q           close a page or this guide
+  space / b   page down / up in this guide
+  1-4         switch column while a page is open
+  Ctrl-b then % or "   split the pane
+
+Type 'help <command>' for one entry, 'man <command>' for the long form.\x1b[0m`
         const lines = [intro, '', GUIDE.trimEnd(), '', 'Commands', '']
         for (const [group, label] of labels) {
           lines.push(label)

@@ -89,11 +89,19 @@
 
 /* ---- the plate ---------------------------------------------------------- */
 
-/* A hard offset block: print's version of a shadow, not the screen's. */
+/* A hard offset block: print's version of a shadow, not the screen's. The
+ * photograph keeps its own colour in both styles. */
 :root[data-theme="terminator"] .ln.portrait img {
-  filter: sepia(0.26) contrast(1.08) brightness(0.97);
+  filter: contrast(1.06) brightness(0.98);
   box-shadow: 6px 6px 0 var(--plate-shadow);
 }
+
+:root[data-theme="terminator"] .page-portrait img {
+  filter: contrast(1.06) brightness(0.98);
+  box-shadow: 6px 6px 0 var(--plate-shadow);
+}
+
+:root[data-theme="terminator"] .page-head { border-bottom-color: var(--accent); }
 
 /* ---- paper surfaces ----------------------------------------------------- */
 

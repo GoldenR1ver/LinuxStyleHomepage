@@ -4,6 +4,7 @@ import { stripLinks } from '@home/core/kernel/text'
 import { seal } from '@home/core/shell/seal'
 import type { Stage } from '@home/core/shell/context'
 import type { TermView } from './term'
+import { renderPage } from './pageview'
 import { VimEngine, type VimKey } from './vim/engine'
 
 /**
@@ -155,7 +156,7 @@ async function presentVim(
 async function presentDocument(
   view: TermView,
   ctx: ShellCtx,
-  stage: Extract<Stage, { kind: 'md' | 'pdf' }>,
+  stage: Extract<Stage, { kind: 'md' | 'pdf' | 'page' }>,
 ): Promise<string | undefined> {
   let next: string | undefined
   await view.present((root, api) => {
@@ -164,33 +165,62 @@ async function presentDocument(
     const title = document.createElement('span')
     title.className = 'stage-title'
     title.textContent = stage.title
+    bar.append(title)
+    if (stage.kind === 'page') {
+      const nav = document.createElement('nav')
+      nav.className = 'stage-nav'
+      for (const section of stage.page.nav) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'stage-nav-item'
+        button.append(span('stage-nav-no', section.number), span('stage-nav-word', section.label))
+        button.addEventListener('click', () => {
+          next = section.command
+          api.done()
+        })
+        nav.append(button)
+      }
+      bar.append(nav)
+    }
     const command = document.createElement('span')
     command.className = 'stage-command'
-    command.textContent = ':q'
+    command.textContent = ''
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'stage-close'
     button.textContent = ':q'
     button.addEventListener('click', () => api.done())
-    bar.append(title, command, button)
+    bar.append(command, button)
     const body = document.createElement('div')
-    body.className = 'stage-body'
+    body.className = stage.kind === 'page' ? 'stage-body stage-body-page' : 'stage-body'
     if (stage.kind === 'md') body.innerHTML = stripLinks(stage.text)
-    else {
+    else if (stage.kind === 'pdf') {
       const frame = document.createElement('iframe')
       frame.className = 'stage-pdf'
       frame.src = stage.url
       frame.title = stage.title
       body.append(frame)
+    } else {
+      body.append(renderPage(stage.page))
     }
     root.tabIndex = 0
+    if (stage.kind !== 'pdf') body.tabIndex = 0
     root.append(bar, body)
 
     // A relative link is a path in this site, not a page the browser can fetch.
     const onClick = (event: MouseEvent) => {
-      if (stage.kind !== 'md') return
+      if (stage.kind === 'pdf') return
       const anchor = event.target instanceof Element ? event.target.closest('a') : null
-      if (!anchor) return
+      if (!(anchor instanceof HTMLElement)) return
+      if (stage.kind === 'page') {
+        const target = anchor.dataset.cmd
+        if (!target) return
+        event.preventDefault()
+        event.stopPropagation()
+        next = target
+        api.done()
+        return
+      }
       const command = hrefCommand(ctx, stage.base, anchor.getAttribute('href') ?? '')
       if (!command) return
       event.preventDefault()
@@ -202,11 +232,29 @@ async function presentDocument(
 
     let typed = ''
     const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing) return
       if (event.key === 'Escape' || (event.ctrlKey && event.key.toLowerCase() === 'c') || (event.key === 'q' && !typed)) {
         event.preventDefault()
         event.stopPropagation()
         api.done()
         return
+      }
+      if (stage.kind === 'page' && !typed) {
+        const hit = stage.page.nav.find((item) => item.number === event.key.padStart(2, '0'))
+        if (hit && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          event.preventDefault()
+          event.stopPropagation()
+          next = hit.command
+          api.done()
+          return
+        }
+        if (event.key === 'h' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          event.preventDefault()
+          event.stopPropagation()
+          next = 'home'
+          api.done()
+          return
+        }
       }
       if (event.key === ':' && !typed) {
         event.preventDefault()
@@ -220,18 +268,18 @@ async function presentDocument(
         if (typed === ':q') api.done()
         else {
           typed = ''
-          command.textContent = ':q'
+          command.textContent = ''
         }
         return
       }
       if (event.key === 'Backspace') {
         typed = typed.slice(0, -1)
-        command.textContent = typed || ':q'
+        command.textContent = typed
         return
       }
       if (event.key === 'Escape') {
         typed = ''
-        command.textContent = ':q'
+        command.textContent = ''
         return
       }
       if (event.key.length === 1 && typed.length < 20) {
@@ -241,8 +289,11 @@ async function presentDocument(
     }
     const onWindow = (event: KeyboardEvent) => onKey(event)
     window.addEventListener('keydown', onWindow, true)
-    api.onFocus(() => root.focus())
-    root.focus()
+    // A page scrolls with its body focused, so arrows and PageDown work without
+    // a pointer. A PDF keeps focus on the stage; its viewer owns the keys.
+    const focusTarget = stage.kind === 'pdf' ? root : body
+    api.onFocus(() => focusTarget.focus())
+    focusTarget.focus()
     return () => {
       body.removeEventListener('click', onClick)
       window.removeEventListener('keydown', onWindow, true)
@@ -265,6 +316,13 @@ async function saveBuffer(ctx: ShellCtx, path: string, text: string): Promise<{ 
 
 function keyOf(event: KeyboardEvent): VimKey {
   return { key: event.key, ctrl: event.ctrlKey }
+}
+
+function span(className: string, value: string): HTMLSpanElement {
+  const node = document.createElement('span')
+  node.className = className
+  node.textContent = value
+  return node
 }
 
 function caretOffset(event: MouseEvent, span: HTMLElement): number {

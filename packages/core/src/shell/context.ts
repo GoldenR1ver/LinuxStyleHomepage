@@ -1,5 +1,6 @@
 import type { User } from '../kernel/types'
 import type { Runtime } from '../app/runtime'
+import type { PageModel } from '../site/pages'
 import type { Wire } from '../net/socket'
 
 /** One file chosen from the visitor's computer. */
@@ -104,6 +105,7 @@ export type Stage =
   | { kind: 'vim'; path: string | null; filename: string; text: string }
   | { kind: 'md'; title: string; text: string; base: string }
   | { kind: 'pdf'; title: string; url: string }
+  | { kind: 'page'; title: string; page: PageModel }
 
 /** Everything one command line returns. The view decides how to present each field. */
 export interface CommandResult {

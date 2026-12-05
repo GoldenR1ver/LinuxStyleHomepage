@@ -649,7 +649,8 @@ export const systemCommands: CommandSpec[] = [
     group: 'system',
     summary: 'already logged in',
     usage: 'login',
-    manual: 'Login happens before the shell. Switch with su, or leave with logout.',
+    manual:
+      'The page enters as guest, so there is no login prompt. Use su to switch to another account, logout to return to a fresh guest session, or ssh for the puzzle.',
     run: () => ({ code: 1, stderr: 'login: already logged in; use su or logout\n' }),
   },
 ]

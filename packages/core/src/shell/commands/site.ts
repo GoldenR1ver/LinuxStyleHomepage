@@ -3,6 +3,7 @@ import { padEndDisplay, displayWidth } from '../../kernel/text'
 import { stripLinks } from '../../kernel/text'
 import { FsError } from '../../kernel/vfs'
 import type { PaneDir } from '../../mux/mux'
+import { frontPage, openSection, readSections, workPage } from '../../site/pages'
 import { checkToken, isDarkGround, parseTheme, resolve, type Theme } from '../../style/theme'
 import type { ShellCtx } from '../context'
 import type { CommandResult } from '../context'
@@ -14,102 +15,124 @@ export const siteCommands: CommandSpec[] = [
   {
     name: 'index',
     group: 'site',
-    summary: 'the front page',
+    summary: 'the map of the sections',
     usage: 'index',
     manual:
-      'Print the map of this site. Every row is a link: click a directory to list it, a markdown file to render it, a pdf to open it, a text file to read it. The counts come from the file tree, so the map cannot fall behind the content. index runs once after login.',
+      'Print a compact map: the section labels, the directory behind each one, and the reader\'s own home. A label opens the section; a path lists the directory. The front page itself is `home`.',
     run(ctx) {
-      // The map is derived from the account's home, so every user gets their own
-      // front page and the owner's content is not hard-coded here.
       const home = ctx.user.home
-      const notes = `${home}/notes`
-      // Two passes: collect the rows, then size the two columns to what is in
-      // them. A fixed 22-cell column breaks as soon as one name is longer, and a
-      // path that starts one cell early is the kind of thing a reader notices
-      // before they notice the content.
-      const entries: { label: string; path: string; note: string }[] = []
-      const row = (label: string, path: string, note = '') => entries.push({ label, path, note })
-      // A path that does not exist gets no row: a guest has no projects, and an
-      // empty heading would promise a listing `ls` cannot open.
-      const rowIf = (path: string, label: string, note = '') => {
-        if (kind(ctx, path) === null) return
-        row(label, path, note)
+      const owner = `/home/${ctx.rt.site.owner}`
+      const sections = readSections(ctx.rt, ctx.user)
+      const rows: { label: string; command: string | null; path: string; note: string }[] = []
+
+      rows.push({
+        label: '🏠 this directory',
+        command: null,
+        path: home,
+        note: home === owner ? 'the published home' : 'your home; write here',
+      })
+      if (home !== owner && kind(ctx, owner) === 'dir') {
+        rows.push({ label: '👤 owner', command: 'open about', path: owner, note: 'the homepage' })
+      }
+      for (const section of sections) {
+        rows.push({
+          label: `${section.number} ${section.label}`,
+          command: `open ${section.id}`,
+          path: section.path,
+          note: section.note,
+        })
       }
 
-      // The guestbook is this home: the first thing a visitor should see is the
-      // directory they are standing in, not one they have to find.
-      const files = list(ctx, home).filter((name) => kind(ctx, `${home}/${name}`) === 'file')
-      const mine = files.some((name) => name.endsWith('.txt'))
-      row('🏠  this directory', home, mine ? 'leave a note' : 'yours to write in')
-
-      const projects = `${home}/works/projects`
-      const researches = `${home}/works/researches`
-      rowIf(projects, '🧰  projects', plural(count(ctx, projects), 'folder', 'folders'))
-      rowIf(researches, '📄  researches', plural(count(ctx, researches), 'paper', 'papers'))
-      rowIf(notes, '📚  notes')
-      for (const topic of list(ctx, notes)) {
-        const path = `${notes}/${topic}`
-        if (kind(ctx, path) !== 'dir') continue
-        const label = `  📁 ${topic}`
-        row(label, path, plural(count(ctx, path), 'entry', 'entries'))
-      }
-      for (const name of files) {
-        row(`${/\.pdf$/i.test(name) ? '📎' : name.endsWith('.json') ? '🧩' : '📄'}  ${name}`, `${home}/${name}`)
-      }
-
-      // Someone else's shelf: the owner's home and ada's are readable, so a
-      // guest standing in their own directory has somewhere to go next.
-      const others = [
-        ['/home/owner', '👤  owner', 'notes, works, music'],
-        ['/home/ada', '👤  ada', 'my friend, don\'t read it~'],
-      ] as const
-      const reachable = others.filter(([path]) => path !== home && kind(ctx, path) === 'dir')
-      const shelves = reachable.map(([path, label, note]) => ({ label, path, note }))
-
-      const tail: { label: string; path: string; note: string }[] = []
-      if (kind(ctx, `${home}/music`) === 'dir') {
-        tail.push({ label: '🎵  music', path: `${home}/music`, note: 'mount speaker' })
-      }
-      if (kind(ctx, '/usr/share/fortune') === 'dir') {
-        tail.push({ label: '🍪  proverbs', path: '/usr/share/fortune', note: 'fortune | cowsay' })
-      }
-      if (kind(ctx, '/usr/share/cowsay') === 'dir') {
-        tail.push({ label: '🐄  cows', path: '/usr/share/cowsay', note: 'cowsay -l' })
-      }
-      if (kind(ctx, '/usr/share/figlet') === 'dir') {
-        tail.push({ label: '🔠  typefaces', path: '/usr/share/figlet', note: 'figlet -L' })
-      }
-      tail.push({ label: '🔌  devices', path: '/dev', note: 'mount style' })
-
-      const all = [...entries, ...shelves, ...tail]
-      // Size the columns to what is in them, then fit them to the pane. The path
-      // is the column a reader came for, so an overflow takes space from the
-      // note first and only then from the label; nothing is cut until the row
-      // genuinely cannot fit.
-      const pathW = Math.max(...all.map((entry) => displayWidth(entry.path)))
-      let labelW = Math.min(32, Math.max(18, ...all.map((entry) => displayWidth(entry.label))))
-      let noteW = Math.min(30, Math.max(0, ...all.map((entry) => displayWidth(entry.note))))
+      const pathW = Math.max(...rows.map((row) => displayWidth(row.path)))
+      let labelW = Math.min(26, Math.max(16, ...rows.map((row) => displayWidth(row.label))))
+      let noteW = Math.min(30, Math.max(0, ...rows.map((row) => displayWidth(row.note))))
       const budget = Math.max(40, ctx.columns || 80)
-      while (labelW + noteW + pathW + 4 > budget && noteW > 0) noteW -= 1
-      while (labelW + noteW + pathW + 4 > budget && labelW > 12) labelW -= 1
-      const line = (entry: { label: string; path: string; note: string }) => {
-        // Two spaces between the columns, so an elided label cannot run into the
-        // next cell and the eye gets a gap to follow.
-        const head = `${fit(entry.label, labelW)}  ${noteW ? `${fit(entry.note, noteW)}  ` : ''}`
-        return linkPath(ctx, entry.path, `${head}${entry.path}`)
+      while (labelW + noteW + pathW + 6 > budget && noteW > 0) noteW -= 1
+      while (labelW + noteW + pathW + 6 > budget && labelW > 12) labelW -= 1
+
+      const line = (row: { label: string; command: string | null; path: string; note: string }) => {
+        const gap = (width: number, value: string) => ' '.repeat(Math.max(0, width - displayWidth(value)))
+        const label = row.command ? link(row.label, row.command) : row.label
+        const head = `${label}${gap(labelW, row.label)}  ${noteW ? `${fit(row.note, noteW)}  ` : ''}`
+        return `${head}${linkPath(ctx, row.path, row.path)}`
       }
 
-      const rows: string[] = [`${ctx.user.name}@${ctx.env.HOSTNAME ?? 'home'}: index`, '']
-      for (const entry of entries) rows.push(line(entry))
-      if (shelves.length) {
-        rows.push('')
-        for (const entry of shelves) rows.push(line(entry))
-      }
-      rows.push('')
-      for (const entry of tail) rows.push(line(entry))
-      rows.push('')
-      rows.push(`Use ${link('index', 'index')} to print this again.`)
-      return { code: 0, stdout: `${rows.join('\n')}\n` }
+      const out: string[] = [`${ctx.user.name}@${ctx.env.HOSTNAME ?? 'home'}: index`, '']
+      for (const row of rows) out.push(line(row))
+      out.push('')
+      out.push(`Type ${link('home', 'home')} for the front page; click a label above to open it.`)
+      return { code: 0, stdout: `${out.join('\n')}\n` }
+    },
+  },
+  {
+    name: 'home',
+    group: 'site',
+    summary: 'the front page',
+    usage: 'home',
+    manual:
+      'Open the front page: the statement, then the numbered index of sections. The same page greets a visitor on arrival, so nothing has to be typed to start reading.',
+    run(ctx) {
+      return { code: 0, stage: { kind: 'page', title: 'Home', page: frontPage(ctx.rt, ctx.user) } }
+    },
+  },
+  {
+    name: 'open',
+    group: 'site',
+    summary: 'open a column',
+    usage: 'open <name>',
+    manual:
+      'Open one section from /etc/sections: work, notes, log, about, or any column the owner adds. With no name, print the front page. Adding a column is a line in that file and a directory; no command has to change.',
+    run(ctx, args) {
+      if (args.length > 1) throw new FsError('EINVAL', 'too many arguments')
+      const id = args[0] ?? ''
+      const page = id ? openSection(ctx.rt, ctx.user, id) : frontPage(ctx.rt, ctx.user)
+      return { code: 0, stage: { kind: 'page', title: page.title, page } }
+    },
+  },
+  {
+    name: 'work',
+    group: 'site',
+    summary: 'the work index, or one work',
+    usage: 'work [name|path]',
+    manual:
+      'Without an argument, open the work index: honors, current work, archive, research. With a name or a path, open that work as a page built from its about.log.',
+    run(ctx, args) {
+      if (args.length > 1) throw new FsError('EINVAL', 'too many arguments')
+      const page = args[0] ? workPage(ctx.rt, ctx.user, args[0]) : openSection(ctx.rt, ctx.user, 'work')
+      return { code: 0, stage: { kind: 'page', title: page.title, page } }
+    },
+  },
+  {
+    name: 'notes',
+    group: 'site',
+    summary: 'the reading notes',
+    usage: 'notes',
+    manual: 'Open the notes index: one column per shelf, every note one click from the front page.',
+    run(ctx) {
+      const page = openSection(ctx.rt, ctx.user, 'notes')
+      return { code: 0, stage: { kind: 'page', title: page.title, page } }
+    },
+  },
+  {
+    name: 'log',
+    group: 'site',
+    summary: 'the development log',
+    usage: 'log',
+    manual: 'Open the log section: how this machine was built, in Chinese and English.',
+    run(ctx) {
+      const page = openSection(ctx.rt, ctx.user, 'log')
+      return { code: 0, stage: { kind: 'page', title: page.title, page } }
+    },
+  },
+  {
+    name: 'about',
+    group: 'site',
+    summary: 'the statement and CV',
+    usage: 'about',
+    manual: 'Open the about page: the longer statement, the CV, contact and the machine\'s own guide.',
+    run(ctx) {
+      const page = openSection(ctx.rt, ctx.user, 'about')
+      return { code: 0, stage: { kind: 'page', title: page.title, page } }
     },
   },
   {
@@ -480,32 +503,12 @@ function paneFlag(args: string[]): PaneDir | null {
   return found ? (found.slice(1) as PaneDir) : null
 }
 
-/** Visible names in a directory. A missing or unreadable directory is empty, not an error. */
-function list(ctx: ShellCtx, path: string): string[] {
-  try {
-    return ctx.rt.fs
-      .readdir(ctx.user, path)
-      .filter((name) => !name.startsWith('.'))
-      .sort()
-  } catch {
-    return []
-  }
-}
-
-function count(ctx: ShellCtx, path: string): number {
-  return list(ctx, path).length
-}
-
 function kind(ctx: ShellCtx, path: string): 'dir' | 'file' | null {
   try {
     return ctx.rt.fs.stat(ctx.user, path).type === 'dir' ? 'dir' : 'file'
   } catch {
     return null
   }
-}
-
-function plural(value: number, one: string, many: string): string {
-  return `${value} ${value === 1 ? one : many}`
 }
 
 /** Pad to a column, keeping at least one space when the text is wider than the column. */

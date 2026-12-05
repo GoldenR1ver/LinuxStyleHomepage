@@ -1,15 +1,35 @@
 # home
 
-一个用终端读的个人主页。登录后 `ls`、`cat`、`grep`、`find` 打开页面，`wget` 下载文件，`vim` 编辑访客留言。构建产物是一个静态站，可以放在 GitHub Pages 上。
+一个用终端读的个人主页。打开就是一个访客会话：首页先给个人陈述，再给四个可点的栏目。之后 `ls`、`cat`、`grep`、`find` 打开页面，`wget` 下载文件，`vim` 编辑访客留言。构建产物是一个静态站，可以放在 GitHub Pages 上。
 
 ```bash
 npm install
-npm test        # 251 个用例
+npm test        # 261 个用例
 npm run dev     # http://localhost:5173
 npm run cli -- ls /home/owner   # 同一套内核，在真终端里
 ```
 
-任意用户名和任意密码都能登录。`root` 是唯一保留密码的账户，密码哈希在 `content/etc/shadow`。
+页面默认以 `guest` 进入，不需要登录；`guest` 的 home 只存在于这次标签页，刷新即忘。`su owner` 仍要密码，`root` 是唯一保留密码的账户，密码哈希在 `content/etc/shadow`。
+
+---
+
+## 站点结构
+
+首页不是一张硬编码的 HTML，而是由三份数据拼出来：
+
+```text
+content/etc/sections        栏目表：id | label | note | path
+content/etc/landing         首页：照片、名字、一句身份、个人陈述
+content/home/owner/works/index.txt  工作页的顺序：current / archive
+```
+
+`packages/core/src/site/pages.ts` 只负责“读文件、拼出页面模型”，`packages/web/src/ui/pageview.ts` 只负责“把模型画成版面”。所以加一个栏目是数据改动：
+
+1. 在 `content/etc/sections` 加一行，例如 `journal | Journal | notes from the week | /home/owner/journal`。
+2. 建 `content/home/owner/journal/`，放 `.md` 或 `.txt`。
+3. 刷新：首页、顶栏和 `open journal` 都会出现它。没有专门渲染器的栏目会按目录自动列成一页。
+
+首页每个栏目是一行大号字；点一行进栏目，点一条进正文，从首页到任何一页不超过三次操作。`/etc/sections`、`/etc/landing` 和 `works/index.txt` 里的 `PLACEHOLDER` 注释标出了应该增删的位置；首页底部那行灰字是同一个提示在页面上的样子。
 
 ---
 
@@ -35,13 +55,21 @@ npm run cli -- ls /home/owner   # 同一套内核，在真终端里
 ### 浏览
 
 ```sh
-index                 # 首页地图，每行都是可点的路径
+home                  # 首页：陈述 + 栏目索引
+work                  # 荣誉、当前项目、归档、研究
+notes                 # 笔记索引：每个架子一栏，点一条直达
+log                   # 开发记录
+about                 # 长一点的陈述、CV、联系方式
+open <id>             # 按 /etc/sections 里的 id 打开任意栏目
+index                 # 栏目与目录的地图；标签点开栏目，路径列出目录
 ls -l /home/owner     # -n 关掉图标，-a 显示隐藏文件
 tree -p -L 2          # -p 显示权限位
 cat about.txt         # .md/.txt 会按页面排版
 md about.md           # 在浏览器里渲染 Markdown
 pdf me.pdf            # 在浏览器里打开 PDF
 ```
+
+页面里的 `q` 或 `Esc` 关闭，`1`–`4` 直接换栏目，顶栏的栏目按钮在任何页面都能用。
 
 ### 账户与权限
 
@@ -82,7 +110,7 @@ mount style mine.theme     # 穿上刚才那份文件
 echo gone > /dev/null      # 只吞不存
 ```
 
-音量与曲目都在 `packages/core/src/config/site.ts`：`bgm` 是默认曲目（设为 `''` 就没有音乐），`speakerVolume` 是初始音量（0–100）。`cat /dev/speaker` 会把这两个值打印出来。**打开页面和登录都不会出声**，只有你敲了 `mount speaker` 才有声音；`<audio>` 也是那一刻才创建，之前一个字节都不下载。
+音量与曲目都在 `packages/core/src/config/site.ts`：`bgm` 是默认曲目（设为 `''` 就没有音乐），`speakerVolume` 是初始音量（0–100）。`cat /dev/speaker` 会把这两个值打印出来。**打开页面不会出声**，只有你敲了 `mount speaker` 才有声音；`<audio>` 也是那一刻才创建，之前一个字节都不下载。
 
 音乐是**文件**，不是代码里的常量：字节在 `content/home/owner/music/`，所以 `ls`、`stat`、`wget` 和扬声器看到的是同一个东西。浏览器端只有一个 `<audio>`（`packages/web/src/ui/audio.ts`），循环播放，`preload='none'`，挂载前不下载。
 
@@ -90,7 +118,7 @@ echo gone > /dev/null      # 只吞不存
 
 ### 留言板
 
-留言板就是你登录后站的那个目录。新账号建号时会从 `/etc/skel` 铺一份指南进去
+留言板就是访客的 home。新账号建号时会从 `/etc/skel` 铺一份指南进去
 （`about.txt`），里面有完整流程；`/home/ada` 是 0755，可以直接进去看她留下的线索。
 
 ```sh
@@ -262,8 +290,12 @@ shell 只负责排版和打印——真终端没有这个端口，就会诚实�
 
 ```text
 content/             访客能 cat 的页面，也是唯一发布的目录
+  etc/sections       栏目表：首页与顶栏读这一份
+  etc/landing        首页的照片、名字、role 与陈述
   etc/               账户、权限例外、登录脚本
   etc/skel/          新账号建号时铺进 home 的指南
+  home/owner/        陈述、CV、笔记、作品、开发记录
+  home/owner/works/index.txt  工作页的 current / archive 顺序
   home/              每个账户的 home（含 music/ 里的默认曲目）
   home/ada/          一位朋友的家：hello.log 与 message.json 是谜题的入口
   home/ada/Otis Steel Company.jpg   一张照片，尾巴里有一个脚本
@@ -274,7 +306,9 @@ content/             访客能 cat 的页面，也是唯一发布的目录
   usr/share/figlet/  字体：真正的 .flf，六行一副
   var/log/           这台机器自己的日志
 packages/core/       内核、shell、账户、/proc：不含 DOM
+  site/pages.ts      从文件拼出首页、栏目页、作品页的模型
 packages/web/        浏览器终端、主题、IndexedDB
+  ui/pageview.ts     页面模型 → 版面；页面不接触业务
 packages/cli/        同一套 core，跑在真终端
 vite/content.ts      content/ → manifest（含 mode/uid/gid）
 vite/themes.ts       .theme → CSS，构建期编译
@@ -282,6 +316,8 @@ docs/design.md       设计报告：三个系统与渲染分离
 ```
 
 加一个命令：在 `packages/core/src/shell/commands/` 里追加一项，`help`、`man`、Tab 补全都会自动读到它。
+
+加一个栏目（例如 `journal`）：在 `content/etc/sections` 加一行 `journal | Journal | ... | /home/owner/journal`，再建那个目录并放页面。首页、顶栏和 `open journal` 都会自动出现；没有专门渲染器时，栏目页会递归列出目录里的文档。要自定义版面，在 `packages/core/src/site/pages.ts` 的 `openSection` 里加一个 renderer，`pageview.ts` 不用动。
 
 加一个脚本：在 `content/usr/local/bin/` 放一份以 `#!` 开头的文本，它就能按文件名运行；`chmod` 不需要，注释里也不需要写语言。想让新访客默认拿到什么，就放进 `content/etc/skel/`。
 

@@ -1,5 +1,5 @@
-About
-=====
+About this page
+===============
 
 This is a Linux-terminal-style personal homepage, whose operating habits and
 file organization mimic zsh.
@@ -12,33 +12,23 @@ one-line functions (`greet() { echo "hi $1"; }`), and a batch runner: `sh
 script.sh` runs a file of shell lines, and a `#!` file on PATH runs by its name.
 Type `help` for the detailed guide.
 
-For PDF or Markdown files, use `pdf` or `md` to view them in the browser, and
-`wget` to download them. A rendered page shows its images too.
+Reading this page
+-----------------
 
-Where to start
---------------
-
-  development-log.md        how this machine was built, newest first
-  development-log.en.md     the same in English
-  index                     the map of this directory
-  tour                      a guided walk (a script; read it with cat)
+  home                      the front page; every row is a link
+  open work                 projects, research and honors
+  open notes                reading notes, one click per note
+  open log                  how this machine was built
+  open about                the longer statement, CV and contact
+  index                     the map of the sections and their directories
 
   notes                     notes on books and topics
   works                     what I have made, one directory per project
   music                     the track `mount speaker` plays
 
-Leave me a note
----------------
-
-  The directory you are standing in is the guestbook. Write a file there:
-
-    vim hello.txt
-    mail --user you@example.com
-    mail -m "hello"
-    mail add .
-    mail push
-
-  `cat ../ada/about.txt` explains who else lives here.
+The columns are data: `/etc/sections` decides what appears on the front page
+and in the top bar. A new column is one line there and a directory beside
+`works` and `notes`, not a code change.
 
 /
 |-- etc

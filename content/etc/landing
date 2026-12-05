@@ -1,11 +1,17 @@
-# content/etc/landing
-# Line 1: a picture in content/ such as /home/owner/notes/me.jpg, or none.
-# Line 2: the headline in the serif face. The lines after it are the message.
+# /etc/landing — the front page.
+#
+# Line 1: a picture in this filesystem, or the word none.
+# Line 2: the name in the display face.
+# The rest: the statement, one paragraph per blank line. The reader sees this
+# before the prompt, and `home` prints it again at any time.
+#
+# PLACEHOLDER — the programme line under the name. It is a label, not a
+# paragraph; edit or delete the "role:" line and the front page follows.
 /home/owner/notes/humanities/me.jpg
-Welcome
+Yujiang Adam Li
 
-I am Yujiang Adam Li, a final-year undergraduate at Nanjing University. My research interests include LLM-based multi-agent systems, computational social science, and trustworthy social media.
+role: Computer science · Nanjing University
 
-My recent work spans behavioral software engineering and recognition and inequality in open-source software communities. If you share these interests, write to me at 2529319808@qq.com — your home directory is the note box: `cat about.txt` after you log in.
+A final-year undergraduate at Nanjing University. My research interests include LLM-based multi-agent systems, computational social science, and trustworthy social media.
 
-This page is a real terminal running locally in your browser, so your files and notes stay on your machine.
+I have always maintained a strong passion for the humanities and social sciences, and I enjoy reading and exchanging ideas.

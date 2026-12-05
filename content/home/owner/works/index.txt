@@ -1,0 +1,18 @@
+# /home/owner/works/index.txt — the order of the work page.
+#
+# One line per project:   group | directory name
+#   current   the three to read first
+#   archive   everything else
+# A project absent from this file still appears under Archive, so this is an
+# editorial choice, not a second source of truth. The page itself comes from
+# each directory's about.log; nothing here is repeated there.
+#
+# PLACEHOLDER — move a project between the groups by editing its first word.
+current | SpecgateWorkflow
+current | The_Flow_of_Gifts_A_Multi-Agent_Sociological_Simulation
+current | Dojot_Mahjong_Helper
+archive | Autopaper
+archive | Android_Privacy_Detection
+archive | JavaGameDemo
+archive | NJUDB_Practice
+archive | Tai-e_Software_Analysis_Platform

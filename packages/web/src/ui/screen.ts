@@ -1,13 +1,9 @@
 import { createShell } from '@home/core/app/session'
 import type { Runtime } from '@home/core/app/runtime'
 import { authenticate, homeDir, ROOT, seedHome } from '@home/core/kernel/accounts'
-import { doctor } from '@home/core/kernel/doctor'
 import type { User } from '@home/core/kernel/types'
 import { Mux, type Layout, type Pane } from '@home/core/mux/mux'
-import { lookup } from '@home/core/shell/commands'
-import { link } from '@home/core/shell/commands/helpers'
-import { INTRO_MS_MAX, typeBlock } from './ansi'
-import { readLanding } from './landing'
+import { frontPage, type PageModel } from '@home/core/site/pages'
 import { shellLoop } from './loop'
 import { TermView } from './term'
 
@@ -33,6 +29,10 @@ export function startApp(rt: Runtime, warning = '') {
   root.className = 'screen'
   const layout = document.createElement('div')
   layout.className = 'layout'
+  const masthead = document.createElement('header')
+  masthead.className = 'masthead'
+  masthead.hidden = true
+  masthead.setAttribute('aria-label', 'Site')
   const status = document.createElement('footer')
   status.className = 'status'
   const statusLeft = document.createElement('div')
@@ -45,7 +45,7 @@ export function startApp(rt: Runtime, warning = '') {
   clock.className = 'clock'
   statusRight.append(splitH, splitV, clock)
   status.append(statusLeft, statusRight)
-  root.append(layout, status)
+  root.append(masthead, layout, status)
 
   const views = new Map<string, TermView>()
   let current: Mux | null = null
@@ -72,13 +72,14 @@ export function startApp(rt: Runtime, warning = '') {
   async function startSession() {
     const mine = epoch
     status.hidden = true
-    const user = await login(layout, rt, (view) => {
-      front = view
-    })
+    // A homepage should open, not ask a question. The visitor becomes `guest`
+    // in this browser only; `su owner` is still there for the owner, and the
+    // guestbook still writes into a real home directory.
+    const user = enterGuest(rt)
     if (mine !== epoch) return
     const hostname = readHostname(rt)
-    const cwd = rt.fs.exists(user, homeDir(user)) ? homeDir(user) : '/'
     ensureHome(rt, user)
+    const cwd = rt.fs.exists(user, homeDir(user)) ? homeDir(user) : '/'
     const ctx = createShell(rt, user, cwd)
     ctx.env.HOSTNAME = hostname
     const mux = new Mux((from) => {
@@ -108,14 +109,16 @@ export function startApp(rt: Runtime, warning = '') {
       focusActive()
       renderStatus()
     }
+    const page = frontPage(rt, user)
+    renderMasthead(page)
     const pane = mux.start('main', ctx)
-    startPane(mux, pane, `${warning}${intro(rt, user)}`)
+    startPane(mux, pane, page, warning)
     status.hidden = false
-    document.title = `${user.name}@${hostname}`
+    document.title = rt.site.title
     renderLayout()
   }
 
-  function startPane(mux: Mux, pane: Pane, introText = '') {
+  function startPane(mux: Mux, pane: Pane, introPage?: PageModel, introText = '') {
     const mine = epoch
     const view = new TermView()
     views.set(pane.id, view)
@@ -130,7 +133,8 @@ export function startApp(rt: Runtime, warning = '') {
       focusActive()
     }
     void shellLoop(view, pane.ctx, {
-      intro: introText,
+      intro: introText || undefined,
+      introPage,
       onPrompt: () => renderStatus(),
       onCommand: (line, code) => noteVisit(pane.ctx.user.name, pane.ctx.user.uid, line, code),
     }).then((reason) => {
@@ -155,6 +159,57 @@ export function startApp(rt: Runtime, warning = '') {
     layout.replaceChildren()
     document.title = rt.site.title
     void startSession()
+  }
+
+  /**
+   * The one persistent piece of furniture: who this page belongs to, and the
+   * columns, always one click away. The buttons run the same `open` command a
+   * typist would, in whichever pane is active; a stage or pager is closed first
+   * by `TermView.queue`, so a click never gets lost behind a document.
+   */
+  function renderMasthead(page: PageModel) {
+    masthead.replaceChildren()
+    const brand = document.createElement('button')
+    brand.type = 'button'
+    brand.className = 'mast-brand'
+    brand.textContent = page.title
+    brand.addEventListener('click', () => runActive('home'))
+    masthead.append(brand)
+    const nav = document.createElement('nav')
+    nav.className = 'mast-nav'
+    for (const section of page.nav) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'mast-item'
+      button.append(spanOf('mast-no', section.number), spanOf('mast-word', section.label))
+      button.addEventListener('click', () => runActive(section.command))
+      nav.append(button)
+    }
+    const help = document.createElement('button')
+    help.type = 'button'
+    help.className = 'mast-help'
+    help.textContent = 'help'
+    help.addEventListener('click', () => runActive('help'))
+    nav.append(help)
+    masthead.append(nav)
+    masthead.hidden = false
+  }
+
+  function runActive(line: string) {
+    const view = activeView()
+    if (view) view.queue(line)
+    else front?.queue(line)
+  }
+
+  function enterGuest(rt: Runtime): User {
+    // An unknown name creates a session account; `guest` is used only in this
+    // browser and its home is marked ephemeral, so a refresh forgets it.
+    const login = authenticate(rt.fs, 'guest', '')
+    if (!login) throw new Error('cannot start a guest session')
+    void rt.persist().catch(() => {
+      /* a private-mode browser simply forgets the guest next time */
+    })
+    return login.user
   }
 
   function renderLayout() {
@@ -314,127 +369,6 @@ export function startApp(rt: Runtime, warning = '') {
   }
 }
 
-async function login(
-  layout: HTMLElement,
-  rt: Runtime,
-  claim: (view: TermView) => void,
-): Promise<User> {
-  const hostname = readHostname(rt)
-  const view = new TermView()
-  claim(view)
-  view.setActive(true)
-  layout.replaceChildren(view.el)
-  view.focus()
-  await showLanding(view, rt)
-  for (;;) {
-    const name = await view.readLine({ plain: `${hostname} login: ` })
-    if (name.type !== 'submit' || !name.value.trim()) continue
-    const password = await view.askSecret('Password: ')
-    if (password === null) {
-      view.print('\n')
-      continue
-    }
-    // /etc/passwd is the account list. An unknown name becomes a guest account
-    // in this browser only; an existing one is accepted, except root, which
-    // keeps the one password that matters.
-    const login = authenticate(rt.fs, name.value, password)
-    if (!login) {
-      view.print('Login incorrect\n')
-      await delay(400)
-      continue
-    }
-    if (login.created) {
-      view.print(`Creating home directory for ${login.user.name}.\n`, 'dim')
-    }
-    try {
-      await rt.persist()
-    } catch {
-      /* a private-mode browser simply forgets the account next time */
-    }
-    return login.user
-  }
-}
-
-/**
- * The pre-login page: a large serif welcome, then the portrait at the right edge
- * under it, then the message wrapping around the picture. Text lives in
- * /etc/landing; this function sets the pace. A key or a click skips the rest.
- */
-async function showLanding(view: TermView, rt: Runtime) {
-  const landing = readLanding(rt)
-  try {
-    await document.fonts.load('400 17px Roboto')
-  } catch {
-    /* the fallback stack still works */
-  }
-  let skipped = false
-  const skip = () => {
-    skipped = true
-  }
-  window.addEventListener('keydown', skip, true)
-  window.addEventListener('mousedown', skip, true)
-  try {
-    await view.print(typeBlock(landing.hero, 30), 'hero', { maxMs: 900 })
-    const url = landing.portrait ? portraitUrl(rt, landing.portrait.path) : null
-    if (url && landing.portrait) {
-      // After the headline on purpose: the float then starts below `Welcome`,
-      // and only the message below it wraps.
-      view.printImage(url, landing.portrait.alt, skipped)
-      if (!skipped) await delay(400)
-    }
-    // Beside the plate the message fills the column; the float shortens its lines.
-    await view.print(typeBlock(landing.body, 90), url ? 'intro beside' : 'intro', {
-      maxMs: skipped ? 0 : INTRO_MS_MAX,
-    })
-  } finally {
-    window.removeEventListener('keydown', skip, true)
-    window.removeEventListener('mousedown', skip, true)
-  }
-}
-
-/** The URL of a binary in the content tree, or null when the path is missing or text. */
-function portraitUrl(rt: Runtime, path: string): string | null {
-  try {
-    const node = rt.fs.read(ROOT_USER, path)
-    if (node.type !== 'file' || !node.url) return null
-    return node.url
-  } catch {
-    return null
-  }
-}
-
-/** The motd is the first long page a visitor reads, so it types at a reading pace. */
-const MOTD_CPS = 140
-
-function intro(rt: Runtime, user: User): string {
-  let text = ''
-  const previous = rememberLogin(user.name)
-  if (previous) text += `Last login: ${previous}\n`
-  try {
-    const motd = rt.fs.read(user, '/etc/motd')
-    if (motd.encoding === 'utf8') {
-      const body = motd.content.endsWith('\n') ? motd.content : `${motd.content}\n`
-      text += typeBlock(linkQuotedCommands(body), MOTD_CPS)
-    }
-  } catch {
-    text += `${link('help', 'help')}\n`
-  }
-  if (user.uid === 0) {
-    for (const note of doctor(rt.fs, rt.site)) text += `doctor: ${note}\n`
-  }
-  return text
-}
-
-/**
- * Link a command the motd names in quotes, so the hint is one click.
- * Only a quoted word that is a command is linked; any other text stays as written.
- */
-function linkQuotedCommands(text: string): string {
-  return text.replace(/'([a-z][a-z0-9-]*)'/g, (whole: string, name: string) =>
-    lookup(name) ? `'${link(name, name)}'` : whole,
-  )
-}
-
 /** `pam_mkhomedir`: an account with no home gets one, owned by itself, holding the skeleton. */
 function ensureHome(rt: Runtime, user: User) {
   if (user.uid === 0) return
@@ -470,15 +404,11 @@ function readHostname(rt: Runtime): string {
   return rt.site.hostname
 }
 
-function rememberLogin(name: string): string {
-  const key = `hp.lastLogin.${name}`
-  try {
-    const previous = localStorage.getItem(key) ?? ''
-    localStorage.setItem(key, new Date().toLocaleString('en-GB', { hour12: false }))
-    return previous
-  } catch {
-    return ''
-  }
+function spanOf(className: string, value: string): HTMLSpanElement {
+  const node = document.createElement('span')
+  node.className = className
+  node.textContent = value
+  return node
 }
 
 function selectionInScroll(): boolean {
@@ -503,8 +433,4 @@ function touchButton(label: string, onClick: () => void): HTMLButtonElement {
   button.textContent = label
   button.addEventListener('click', onClick)
   return button
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms))
 }

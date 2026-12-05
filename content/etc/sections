@@ -1,0 +1,19 @@
+# /etc/sections — the front page's table of contents, in order.
+#
+# One section per line:   id | label | note | path
+#   id     the word `open` takes, and the key in the masthead
+#   label  the word printed on the front page and in every top bar
+#   note   one short line, shown in grey
+#   path   a directory or a single file in this filesystem
+#
+# Adding a column is a data change. Add one line below and create the
+# directory; the front page, the masthead and `open <id>` read this file, and
+# a section without a dedicated renderer lists whatever its directory holds.
+#
+# PLACEHOLDER — the next column (Journal) belongs here, between Log and About:
+#   journal | Journal | notes from the week | /home/owner/journal
+# Create content/home/owner/journal/, put .md files in it, and it appears.
+work | Work | projects, research, honors | /home/owner/works
+notes | Notes | reading notes, in four shelves | /home/owner/notes
+log | Log | how this machine was built | /home/owner
+about | About | statement, CV and contact | /home/owner

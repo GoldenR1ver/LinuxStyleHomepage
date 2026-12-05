@@ -2,6 +2,7 @@ import { commandNames } from './commands'
 import type { ShellCtx } from './context'
 import { DEVICE_NAMES } from '../kernel/dev'
 import { resolve } from '../kernel/path'
+import { readSections } from '../site/pages'
 
 /** First argument of a subcommand-style command. Paths still complete after it. */
 const SUBCOMMANDS: Record<string, string[]> = {
@@ -27,6 +28,11 @@ export function completeLine(line: string, ctx: ShellCtx): { line: string; match
   }
   const token = trailing ? '' : (parts[parts.length - 1] ?? '')
   const prefix = trailing ? line : line.slice(0, line.length - token.length)
+  if (parts[0] === 'open' && (trailing ? parts.length === 1 : parts.length === 2)) {
+    const ids = readSections(ctx.rt, ctx.user).map((section) => section.id)
+    const matches = ids.filter((name) => name.startsWith(token))
+    if (matches.length) return apply(prefix, token, matches, false)
+  }
   if (!trailing && parts.length === 2) {
     const subcommands = SUBCOMMANDS[parts[0] ?? '']
     if (subcommands) {

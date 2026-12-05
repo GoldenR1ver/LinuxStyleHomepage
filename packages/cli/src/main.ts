@@ -31,6 +31,7 @@ import { createOutbox } from '@home/core/remote/outbox'
 import type { ShellCtx } from '@home/core/shell/context'
 import type { CommandResult } from '@home/core/shell/context'
 import { runLine } from '@home/core/shell/runner'
+import { pageText } from '@home/core/site/pages'
 import { isTextFile } from '@home/core/kernel/formats'
 import { polyglotScript } from '@home/core/kernel/polyglot'
 
@@ -116,6 +117,9 @@ async function print(result: CommandResult) {
   // CLI prints the same text without the OSC wrapper.
   process.stdout.write(stripLinks(result.stdout ?? ''))
   process.stderr.write(stripLinks(result.stderr ?? ''))
+  // A page is a browser document, but it is also a tree of headings and links.
+  // In a terminal the tree is the page, with each command written out.
+  if (result.stage?.kind === 'page') process.stdout.write(pageText(result.stage.page))
   if (result.pager !== undefined) process.stdout.write(stripLinks(result.pager))
 }
 

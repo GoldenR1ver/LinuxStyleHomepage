@@ -29,8 +29,14 @@ interface Manifest {
 export async function loadImage(): Promise<Map<string, Node>> {
   const base = import.meta.env.BASE_URL
   // A new build must not be served a manifest cached from the previous one:
-  // the file name never changes, and Pages answers it with max-age=600.
-  const stamp = typeof __BUILD_ID__ === 'string' ? __BUILD_ID__ : ''
+  // the file name never changes, and Pages answers it with max-age=600. The dev
+  // server keeps one build id for its whole life, so a reload after editing
+  // content/ would still read the old tree; there the clock is the stamp.
+  const stamp = import.meta.env.DEV
+    ? String(Date.now())
+    : typeof __BUILD_ID__ === 'string'
+      ? __BUILD_ID__
+      : ''
   const version = stamp ? `?v=${stamp}` : ''
   const response = await fetch(`${base}fs/manifest.json${version}`)
   if (!response.ok) throw new Error(`cannot read the filesystem manifest (${response.status})`)

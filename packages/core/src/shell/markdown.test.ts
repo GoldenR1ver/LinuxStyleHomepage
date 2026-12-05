@@ -22,4 +22,11 @@ describe('markdown', () => {
     expect(html).toContain('<pre><code># not a heading</code></pre>')
     expect(html).not.toContain('<h1>')
   })
+
+  it('reads the setext headings the log files use', () => {
+    const html = renderMarkdown('Development Log\n===============\n\n2026-11-29  One session\n-------------------------\n\nA paragraph.\n')
+    expect(html).toContain('<h1>Development Log</h1>')
+    expect(html).toContain('<h2>2026-11-29  One session</h2>')
+    expect(html).toContain('<p>A paragraph.</p>')
+  })
 })

@@ -3,9 +3,11 @@ import { completeLine } from '@home/core/shell/complete'
 import { runLine } from '@home/core/shell/runner'
 import { runProfile } from '@home/core/app/profile'
 import type { CommandResult, Download } from '@home/core/shell/context'
+import type { PageModel } from '@home/core/site/pages'
 import { INTRO_MS_MAX } from './ansi'
 import { presentStage } from './present'
 import { printPage } from './page'
+import { renderPage } from './pageview'
 import { promptParts } from './term'
 import { TermView } from './term'
 
@@ -17,7 +19,13 @@ type End = 'logout' | 'exit' | 'closed' | undefined
 export async function shellLoop(
   view: TermView,
   ctx: ShellCtx,
-  opts: { intro?: string; onPrompt?: () => void; onCommand?: (line: string, code: number) => void },
+  opts: {
+    intro?: string
+    /** A page printed before the first prompt: the front page. */
+    introPage?: PageModel
+    onPrompt?: () => void
+    onCommand?: (line: string, code: number) => void
+  },
 ): Promise<'logout' | 'exit' | 'closed'> {
   ctx.host = view
   view.onTab = (line) => {
@@ -28,6 +36,11 @@ export async function shellLoop(
     }
   }
   if (opts.intro) await view.print(opts.intro, 'out', { maxMs: INTRO_MS_MAX })
+  if (opts.introPage) {
+    view.printNode(renderPage(opts.introPage), true)
+    ctx.columns = view.columns()
+    opts.onPrompt?.()
+  }
   // /etc/profile, then ~/.profile. A login shell does this once, before the
   // first prompt, and so does this one.
   const profile = await runProfile(ctx)

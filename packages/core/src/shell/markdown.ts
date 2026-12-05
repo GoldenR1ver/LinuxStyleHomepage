@@ -31,6 +31,21 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): s
       blocks.push(`<pre><code>${escapeHtml(body.join('\n'))}</code></pre>`)
       continue
     }
+    // Setext headings: a title underlined with `===` or `---`. The log files
+    // are written this way, so a page of them keeps its hierarchy.
+    const trimmed = line.trim()
+    const underline = lines[index + 1] ?? ''
+    const headingLike = trimmed && !/^(?:[>#|]|[-*+]\s|\d+[.)]\s)/.test(trimmed)
+    if (headingLike && /^=+\s*$/.test(underline)) {
+      blocks.push(`<h1>${inline(trimmed, options)}</h1>`)
+      index += 2
+      continue
+    }
+    if (headingLike && /^-{3,}\s*$/.test(underline)) {
+      blocks.push(`<h2>${inline(trimmed, options)}</h2>`)
+      index += 2
+      continue
+    }
     if (/^#{1,6}\s+/.test(line)) {
       const level = /^#+/.exec(line)?.[0].length ?? 1
       blocks.push(`<h${level}>${inline(line.replace(/^#{1,6}\s+/, ''), options)}</h${level}>`)

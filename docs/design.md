@@ -348,7 +348,7 @@ bgm: '/home/owner/music/long-long-day.mp3'   // '' 表示这台机器没有音�
 speakerVolume: 10                            // 0-100，会话内可改，刷新回到这个数
 ```
 
-**打开页面和登录都不出声**，这是设计而不是巧合：`<audio>` 只在 `play()` 里创建，`preload='none'`，所以不敲 `mount speaker` 就一个字节都不下载。这条不变量有测试守着——`index`、`ls`、`cat /dev/speaker`、`mount -l` 连跑一遍，假宿主必须一次都没被调用。
+**打开页面不会出声**，这是设计而不是巧合：`<audio>` 只在 `play()` 里创建，`preload='none'`，所以不敲 `mount speaker` 就一个字节都不下载。这条不变量有测试守着——`index`、`ls`、`cat /dev/speaker`、`mount -l` 连跑一遍，假宿主必须一次都没被调用。
 
 `speaker` 播放的是一个**文件**：命令先从 VFS 里读出节点，把它的 `url` 交给页面，页面只负责发声。
 

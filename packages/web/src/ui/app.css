@@ -280,6 +280,599 @@ body { overflow: hidden; }
   max-width: none;
 }
 
+/*
+ * The Editorial pointer: the headline is set letter by letter so each glyph can
+ * be pushed aside, and the ink trail is a fixed layer so its dots follow the
+ * cursor rather than the scrollback. Both are installed by ui/cursor.ts, only
+ * before login and only on a fine pointer with motion allowed.
+ */
+.hero-letters { display: inline; }
+
+.repel-letter {
+  display: inline-block;
+  will-change: transform;
+}
+
+/* The words stay readable to assistive tech after the headline is split. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ink-trail {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ink-dot {
+  position: fixed;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  /* The stage's ink is black at 32%; follow the theme so a dark ground keeps a trail. */
+  background: rgba(10, 10, 10, 0.32);
+  background: color-mix(in srgb, var(--fg) 32%, transparent);
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(1);
+  opacity: 1;
+  will-change: opacity, transform;
+  transition: opacity 900ms ease-out, transform 900ms ease-out;
+}
+
+/* The drying state is set on the next frame, so the dot is seen before it fades. */
+.ink-dot.drying {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink-dot { display: none; }
+}
+
+/* ------------------------------------------------------------------ */
+/* The site's furniture and pages                                      */
+/* ------------------------------------------------------------------ */
+
+/*
+ * A masthead is the one thing that never scrolls: the name is the way home,
+ * the numbered words are the columns. It is a navigation bar, not a banner:
+ * small type, one rule, no colour except the signal red on hover.
+ */
+.masthead {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 42px;
+  padding: 0 clamp(14px, 4.5vw, 44px);
+  border-bottom: 1px solid var(--fg);
+  background: var(--bg);
+  position: relative;
+  z-index: 5;
+}
+
+.mast-brand {
+  flex: none;
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.mast-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mast-nav::-webkit-scrollbar { display: none; }
+
+.mast-item,
+.mast-help {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 6px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mast-item:hover,
+.mast-item:focus-visible,
+.mast-help:hover,
+.mast-help:focus-visible,
+.mast-brand:hover,
+.mast-brand:focus-visible {
+  color: var(--accent);
+  outline: none;
+}
+
+.mast-no { color: var(--dim); margin-right: 5px; }
+.mast-item:hover .mast-no { color: var(--accent); }
+
+/*
+ * A page is printed matter inside the terminal: proportional type, a fixed
+ * measure, rules instead of boxes. The terminal's pre-wrap grid stops at the
+ * block, because a printed page is not a preformatted run.
+ */
+.ln.page-block { white-space: normal; }
+
+.page {
+  font-family: var(--font-body);
+  color: var(--fg);
+  overflow-wrap: break-word;
+  animation: page-in 360ms ease-out both;
+}
+
+.page-block .page { padding-top: 10px; }
+
+.page-head { border-bottom: 2px solid var(--fg); padding-bottom: 18px; }
+
+.page-kicker {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.page-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(46px, 7.6vw, 104px);
+  line-height: 0.92;
+  letter-spacing: -0.045em;
+  margin: 12px 0 10px;
+  text-wrap: balance;
+}
+
+.page-front .page-title { font-size: clamp(52px, 9vw, 122px); }
+
+.page-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.page-meta .meta-item { max-width: 100%; }
+
+.page-lead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 0.78fr);
+  gap: clamp(20px, 4.5vw, 58px);
+  padding: 26px 0 4px;
+  align-items: start;
+}
+
+/* Without a plate the statement owns the column; a reserved empty column
+ * would read as a missing picture, which is worse than no picture. */
+.page-lead.no-portrait { grid-template-columns: minmax(0, 1fr); }
+
+.page-statement { min-width: 0; }
+
+.page-standfirst {
+  font-size: 16.5px;
+  line-height: 1.72;
+  max-width: 62ch;
+}
+
+.page-standfirst .standfirst-line { margin: 0 0 0.9em; }
+.page-standfirst .standfirst-line:last-child { margin-bottom: 0; }
+
+.page-portrait { margin: 0; width: 100%; }
+
+.page-portrait img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+
+/* The front page's index: a rule, a number, a word, a note. */
+.front-index {
+  margin: 24px 0 0;
+  border-top: 2px solid var(--fg);
+}
+
+.index-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1.05fr) 26px;
+  gap: 8px 14px;
+  align-items: baseline;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--rule);
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.index-row:hover,
+.index-row:focus-visible {
+  background: var(--surface);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.index-no {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--dim);
+}
+
+.index-label {
+  font-family: var(--font-display);
+  font-size: clamp(24px, 2.8vw, 38px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.index-note {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--dim);
+  text-align: right;
+}
+
+.index-arrow {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--dim);
+  transition: transform 160ms ease, color 160ms ease;
+}
+
+.index-row:hover .index-label { color: var(--accent); }
+.index-row:hover .index-arrow { color: var(--accent); transform: translateX(4px); }
+
+.page-placeholder {
+  margin: 18px 0 0;
+  padding-top: 7px;
+  border-top: 1px dashed var(--rule);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+}
+
+/* Footer links: a row of small underlined names, separated by a hairline. */
+.page-footer {
+  margin: 24px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--rule);
+}
+
+.foot-links { display: flex; flex-wrap: wrap; align-items: baseline; }
+
+.foot-links .page-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 14px;
+  border-right: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--dim);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.foot-links .page-link:first-child { padding-left: 0; }
+.foot-links .page-link:last-child { border-right: 0; }
+
+.foot-links .link-title {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+
+.foot-links .link-meta {
+  font-size: 9px;
+  letter-spacing: 0.07em;
+  color: var(--dim);
+}
+
+.foot-links .page-link:hover .link-title {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+/* An index page: sections of rows, each a column of a printed index. */
+.page:not(.page-front) .page-head { padding-bottom: 20px; }
+
+.page:not(.page-front) .page-title { font-size: clamp(40px, 5.6vw, 72px); }
+
+.page:not(.page-front) .page-standfirst {
+  margin-top: 14px;
+  font-size: 16px;
+  color: var(--ink-soft, var(--fg));
+}
+
+.page-groups {
+  display: grid;
+  /* Two columns only when there is room for two readable ones. A fixed
+   * two-column grid squeezes a title into a sliver as soon as the pane narrows. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: 32px clamp(24px, 4vw, 56px);
+  padding-top: 28px;
+  align-items: start;
+}
+
+.page-notes .page-groups {
+  display: block;
+  columns: 2;
+  column-gap: clamp(24px, 4vw, 56px);
+  column-rule: 1px solid var(--rule);
+}
+
+.page-notes .page-group {
+  break-inside: auto;
+  margin: 0 0 30px;
+}
+
+.page-notes .group-label { break-after: avoid; }
+.page-notes .link-list > li { break-inside: avoid; }
+
+@media (max-width: 900px) {
+  .page-notes .page-groups { columns: 1; column-rule: 0; }
+}
+
+.page-group { min-width: 0; }
+
+/* One column of entries reads better across the whole measure than half of it. */
+.page-group:only-child { grid-column: 1 / -1; }
+
+.group-label {
+  margin: 0;
+  padding-top: 7px;
+  border-top: 2px solid var(--fg);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.group-note {
+  margin: 6px 0 8px;
+  max-width: 46ch;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+.link-list { list-style: none; margin: 0; padding: 0; }
+
+.link-list > li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.link-no {
+  padding-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--dim);
+}
+
+.link-list .page-link {
+  display: grid;
+  /* The meta cell is bounded: a long one (a paper title, a list of folders)
+   * must wrap inside its column instead of widening it, or the title it sits
+   * beside is squeezed into one letter per line. The width is in px because an
+   * `em` here would resolve against the 16px base, not the 9px meta type. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 132px);
+  grid-template-areas:
+    'title meta'
+    'note note';
+  gap: 2px 12px;
+  align-items: baseline;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.link-list .link-title {
+  grid-area: title;
+  font-size: 15px;
+  line-height: 1.32;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 3px;
+}
+
+.link-list .link-meta {
+  grid-area: meta;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.45;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.link-list .link-note {
+  grid-area: note;
+  margin-top: 3px;
+  max-width: 68ch;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+.link-list .page-link:hover .link-title,
+.link-list .page-link:focus-visible .link-title {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+  outline: none;
+}
+
+.link-list .page-link:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* An article: a label column, a text column. The label is a margin note. */
+.page-blocks { padding-top: 24px; }
+
+.block {
+  display: grid;
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
+  gap: 8px clamp(20px, 4vw, 48px);
+  padding: 15px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.block:first-child { border-top: 2px solid var(--fg); }
+
+.block-label {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.block-body { min-width: 0; }
+
+.block-line {
+  margin: 0 0 0.85em;
+  max-width: 68ch;
+  font-size: 16px;
+  line-height: 1.72;
+}
+
+.block-line:last-child { margin-bottom: 0; }
+
+.block-items { margin: 8px 0 0; padding-left: 1.1em; }
+
+.block-item { margin: 0 0 0.45em; font-size: 15px; line-height: 1.62; }
+.block-item:last-child { margin-bottom: 0; }
+
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page { animation: none; }
+}
+
+/* The stage is a printed page that happens to live in a pane. */
+.stage-body-page { background: var(--bg); }
+
+.stage-body-page .page {
+  max-width: 1060px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 64px) clamp(18px, 5vw, 56px) 80px;
+}
+
+.stage-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-left: auto;
+}
+
+.stage-nav::-webkit-scrollbar { display: none; }
+
+.stage-nav-item {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.stage-nav-item:hover { color: var(--accent); background: var(--surface); }
+
+.stage-nav-no { margin-right: 4px; opacity: 0.7; }
+
+@media (max-width: 760px) {
+  .stage-nav { display: none; }
+}
+
+@media (max-width: 720px) {
+  .masthead { gap: 8px; }
+  .mast-brand { max-width: 38vw; font-size: 12.5px; }
+  .page-lead { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .page-portrait { max-width: 170px; }
+  .index-row {
+    grid-template-columns: 38px minmax(0, 1fr) 18px;
+    gap: 6px 10px;
+  }
+  .index-note { display: none; }
+  .index-label { font-size: 26px; }
+  .page-front .page-title { font-size: clamp(44px, 13vw, 68px); }
+  .page:not(.page-front) .page-title { font-size: clamp(34px, 9vw, 52px); }
+  .block { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .block-label { padding-top: 2px; }
+  .link-list .link-meta { display: none; }
+  .link-list .page-link { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'note'; }
+}
+
+@media (max-width: 420px) {
+  .mast-no { display: none; }
+  .mast-item { padding: 6px 6px; }
+  .foot-links .page-link { padding: 0 9px; }
+}
+
 @media (max-width: 560px) {
   .ln.portrait {
     width: 132px;
@@ -495,6 +1088,8 @@ body { overflow: hidden; }
   min-height: 0;
   overflow: auto;
 }
+
+.stage-body:focus { outline: none; }
 
 .stage-pdf {
   width: 100%;

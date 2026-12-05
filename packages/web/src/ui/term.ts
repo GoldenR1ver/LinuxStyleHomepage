@@ -66,6 +66,8 @@ export class TermView {
   private readonly row: HTMLElement
   private readonly input: HTMLTextAreaElement
   private pending: ((result: ReadResult) => void) | null = null
+  /** A command queued by a click outside the prompt; run when the prompt is ready. */
+  private queued: string | null = null
   private pagerDone: (() => void) | null = null
   private stageClose: (() => void) | null = null
   private stageFocus: (() => void) | null = null
@@ -298,6 +300,44 @@ export class TermView {
     await this.reveal(plan, opts.maxMs)
   }
 
+  /**
+   * Append a rendered page, such as the front page that greets a reader. It is
+   * not a line: the block owns its own layout, so the terminal's pre-wrap grid
+   * stops at its edge.
+   */
+  printNode(node: HTMLElement, top = false): void {
+    const wrap = document.createElement('div')
+    wrap.className = 'ln page-block'
+    wrap.append(node)
+    this.scroll.append(wrap)
+    if (top) this.scroll.scrollTop = 0
+    else this.scroll.scrollTop = this.scroll.scrollHeight
+  }
+
+  /**
+   * Run a line from outside the prompt: a section button in the masthead, a
+   * row in the front page. A stage or a pager is closed first, and the line is
+   * held until the next prompt exists, so a click never lands in a password
+   * field or a half-closed document.
+   */
+  queue(line: string): void {
+    if (!line) return
+    this.queued = line
+    if (this.mode === 'stage') {
+      this.stageClose?.()
+      return
+    }
+    if (this.mode === 'pager') {
+      this.endPager()
+      return
+    }
+    if (this.mode === 'line') {
+      const next = this.queued
+      this.queued = null
+      this.submitLine(next)
+    }
+  }
+
   /** Append a figure that holds one image, for the pre-login portrait. */
   printImage(url: string, alt: string, instant = false): void {
     const figure = document.createElement('figure')
@@ -434,6 +474,13 @@ export class TermView {
   private wait(): Promise<ReadResult> {
     return new Promise((resolve) => {
       this.pending = resolve
+      // A click made while the previous document was closing lands here, at the
+      // first moment a line can actually be submitted.
+      if (this.queued && this.mode === 'line') {
+        const next = this.queued
+        this.queued = null
+        this.submitLine(next)
+      }
     })
   }
 
