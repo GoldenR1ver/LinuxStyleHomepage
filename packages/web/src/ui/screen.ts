@@ -1,4 +1,5 @@
 import { createShell } from '@home/core/app/session'
+import { localeTag, otherLocale, pageTitle, setLocale, strings } from '@home/core/config/i18n'
 import type { Runtime } from '@home/core/app/runtime'
 import { authenticate, homeDir, ROOT, seedHome } from '@home/core/kernel/accounts'
 import type { User } from '@home/core/kernel/types'
@@ -50,12 +51,21 @@ export function startApp(rt: Runtime, warning = '') {
   const views = new Map<string, TermView>()
   let current: Mux | null = null
   let front: TermView | null = null
+  /** The account whose front page supplies the masthead; null before login. */
+  let sessionUser: User | null = null
   let epoch = 0
   let prefix = false
   let focusTimer = 0
   const visits: string[] = []
 
   rt.procs = () => current?.processes() ?? []
+  // `lang` changes the runtime from inside the shell; the chrome follows here,
+  // without a reload. The printed scrollback keeps the words it was written in.
+  rt.onLocaleChange = () => {
+    document.documentElement.lang = localeTag(rt.locale)
+    document.title = pageTitle(rt.locale, rt.site)
+    if (sessionUser) renderMasthead(frontPage(rt, sessionUser))
+  }
   window.addEventListener('keydown', onKey, true)
   window.addEventListener('focus', restoreFocus)
   window.setInterval(() => renderStatus(), 30_000)
@@ -77,6 +87,7 @@ export function startApp(rt: Runtime, warning = '') {
     // guestbook still writes into a real home directory.
     const user = enterGuest(rt)
     if (mine !== epoch) return
+    sessionUser = user
     const hostname = readHostname(rt)
     ensureHome(rt, user)
     const cwd = rt.fs.exists(user, homeDir(user)) ? homeDir(user) : '/'
@@ -112,9 +123,11 @@ export function startApp(rt: Runtime, warning = '') {
     const page = frontPage(rt, user)
     renderMasthead(page)
     const pane = mux.start('main', ctx)
+    // The front page is printed on arrival: this is the site, and the prompt
+    // waits below it.
     startPane(mux, pane, page, warning)
     status.hidden = false
-    document.title = rt.site.title
+    document.title = pageTitle(rt.locale, rt.site)
     renderLayout()
   }
 
@@ -156,8 +169,11 @@ export function startApp(rt: Runtime, warning = '') {
     rt.mux = null
     if (mux) for (const pane of mux.collect()) pane.cancel()
     views.clear()
+    // The old view is gone from the DOM, so nothing should point at it: a
+    // window-focus event would otherwise try to focus a detached node.
+    front = null
     layout.replaceChildren()
-    document.title = rt.site.title
+    document.title = pageTitle(rt.locale, rt.site)
     void startSession()
   }
 
@@ -168,6 +184,7 @@ export function startApp(rt: Runtime, warning = '') {
    * by `TermView.queue`, so a click never gets lost behind a document.
    */
   function renderMasthead(page: PageModel) {
+    const t = strings(rt.locale)
     masthead.replaceChildren()
     const brand = document.createElement('button')
     brand.type = 'button'
@@ -188,10 +205,21 @@ export function startApp(rt: Runtime, warning = '') {
     const help = document.createElement('button')
     help.type = 'button'
     help.className = 'mast-help'
-    help.textContent = 'help'
+    help.textContent = t.help
     help.addEventListener('click', () => runActive('help'))
     nav.append(help)
-    masthead.append(nav)
+    // The one control that is not part of the owner's data: the language.
+    // It reads as the language it will switch *to*.
+    const language = document.createElement('button')
+    language.type = 'button'
+    language.className = 'mast-help mast-lang'
+    language.textContent = rt.locale === 'zh' ? 'EN' : '中文'
+    language.title = rt.locale === 'zh' ? 'Switch to English' : '切换到中文'
+    language.setAttribute('aria-label', language.title)
+    language.addEventListener('click', toggleLocale)
+    // Outside the scrolling nav: the switch is always one click away, even when
+    // the columns overflow on a narrow screen.
+    masthead.append(nav, language)
     masthead.hidden = false
   }
 
@@ -199,6 +227,18 @@ export function startApp(rt: Runtime, warning = '') {
     const view = activeView()
     if (view) view.queue(line)
     else front?.queue(line)
+  }
+
+  /**
+   * One click: remember the choice, then rebuild the session so the front page,
+   * the masthead and every page label print in the new language. The visitor is
+   * a guest whose home is this tab, so a fresh session loses nothing on disk.
+   */
+  function toggleLocale() {
+    // The port redraws the chrome; rebuilding the session then reprints the
+    // front page and every nav label in the chosen language.
+    setLocale(rt, otherLocale(rt.locale))
+    endSession()
   }
 
   function enterGuest(rt: Runtime): User {

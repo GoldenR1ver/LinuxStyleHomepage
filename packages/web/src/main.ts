@@ -6,6 +6,7 @@ import { loadImage } from './content/load'
 import { openStore } from './persist/idb'
 import type { Persisted } from '@home/core/app/store'
 import { site } from '@home/core/config/site'
+import { DEFAULT_LOCALE, isLocale, localeTag, type Locale } from '@home/core/config/i18n'
 import type { Runtime } from '@home/core/app/runtime'
 import { startApp } from './ui/screen'
 import { applyTheme, initialTheme, watchSystemTheme } from './ui/themes'
@@ -28,6 +29,21 @@ applyTheme(initialTheme())
 // Until the reader picks a style, the page follows the machine's light/dark mode.
 watchSystemTheme()
 
+/** The reader's language. A refresh keeps it; the masthead button changes it. */
+const LOCALE_KEY = 'home.locale'
+function savedLocale(): Locale {
+  try {
+    const value = localStorage.getItem(LOCALE_KEY)
+    if (isLocale(value)) return value
+  } catch {
+    /* private mode may refuse storage; the browser's language is still a hint */
+  }
+  // First visit: a Chinese browser opens in 中文, everyone else in English. The
+  // choice is written only when the reader touches the switch.
+  if (typeof navigator !== 'undefined' && /^zh\b/i.test(navigator.language)) return 'zh'
+  return DEFAULT_LOCALE
+}
+
 /** v1 kept a `remote` layer for unbuilt commits. Fold it into the local overlay. */
 function legacyLocal(raw: unknown): [string, Entry][] | null {
   if (!raw || typeof raw !== 'object') return null
@@ -47,6 +63,8 @@ function legacyLocal(raw: unknown): [string, Entry][] | null {
 }
 
 try {
+  const locale = savedLocale()
+  document.documentElement.lang = localeTag(locale)
   const image = await loadImage()
   const fs = new VirtualFS(image)
   const opened = await openStore()
@@ -61,6 +79,14 @@ try {
   const outbox = createOutbox(restoreDraft(saved?.outbox ?? null))
   const rt: Runtime = {
     site,
+    locale,
+    saveLocale: (next) => {
+      try {
+        localStorage.setItem(LOCALE_KEY, next)
+      } catch {
+        /* the choice still lasts for this session */
+      }
+    },
     fs,
     mail: createMailer(site.webhookUrl, site.email),
     outbox,

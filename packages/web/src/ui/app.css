@@ -380,8 +380,10 @@ body { overflow: hidden; }
 }
 
 .mast-nav {
+  flex: 1;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
   min-width: 0;
   overflow-x: auto;
@@ -418,6 +420,20 @@ body { overflow: hidden; }
 
 .mast-no { color: var(--dim); margin-right: 5px; }
 .mast-item:hover .mast-no { color: var(--accent); }
+
+/*
+ * The language control is the one masthead item that is not a column. A rule
+ * separates it from the sections, and it keeps the ink colour so it reads as
+ * a sibling of the name rather than another numbered row.
+ */
+.mast-lang {
+  color: var(--fg);
+  border-left: 1px solid var(--rule);
+  margin-left: 4px;
+  padding-left: 10px;
+}
+.mast-lang:hover,
+.mast-lang:focus-visible { color: var(--accent); outline: none; }
 
 /*
  * A page is printed matter inside the terminal: proportional type, a fixed

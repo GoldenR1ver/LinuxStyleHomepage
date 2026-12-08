@@ -1,15 +1,15 @@
 # home
 
-一个用终端读的个人主页。打开就是一个访客会话：首页先给个人陈述，再给四个可点的栏目。之后 `ls`、`cat`、`grep`、`find` 打开页面，`wget` 下载文件，`vim` 编辑访客留言。构建产物是一个静态站，可以放在 GitHub Pages 上。
+一个用终端读的个人主页。打开就是一个访客会话：先打印个人陈述、照片和四个可点的栏目，提示符在页面下方等待。`hello` 是一个真正可执行的脚本（`/usr/local/bin/hello`），运行它先回显 `Hello, World!`，再拉起这张首页。`help` 给短列表，`help all` 给完整指南。`ls`、`cat`、`grep`、`find` 打开文件，`wget` 下载，`vim` 编辑访客留言。构建产物是一个静态站，可以放在 GitHub Pages 上。
 
 ```bash
 npm install
-npm test        # 261 个用例
+npm test        # 264 个用例
 npm run dev     # http://localhost:5173
 npm run cli -- ls /home/owner   # 同一套内核，在真终端里
 ```
 
-页面默认以 `guest` 进入，不需要登录；`guest` 的 home 只存在于这次标签页，刷新即忘。`su owner` 仍要密码，`root` 是唯一保留密码的账户，密码哈希在 `content/etc/shadow`。
+登录界面不拦人：页面默认以 `guest` 自动进入，`guest` 的 home 只存在于这次标签页，刷新即忘。`/etc/issue` 与 `login:` 那道门还留在文件里，但不再打印；`su owner` 仍要密码，`root` 是唯一保留密码的账户，密码哈希在 `content/etc/shadow`。
 
 ---
 
@@ -20,6 +20,7 @@ npm run cli -- ls /home/owner   # 同一套内核，在真终端里
 ```text
 content/etc/sections        栏目表：id | label | note | path
 content/etc/landing         首页：照片、名字、一句身份、个人陈述
+content/usr/local/bin/hello 可执行脚本：回显 Hello World，再拉起首页
 content/home/owner/works/index.txt  工作页的顺序：current / archive
 ```
 
@@ -27,9 +28,9 @@ content/home/owner/works/index.txt  工作页的顺序：current / archive
 
 1. 在 `content/etc/sections` 加一行，例如 `journal | Journal | notes from the week | /home/owner/journal`。
 2. 建 `content/home/owner/journal/`，放 `.md` 或 `.txt`。
-3. 刷新：首页、顶栏和 `open journal` 都会出现它。没有专门渲染器的栏目会按目录自动列成一页。
+3. 刷新：`home` 页面和 `open journal` 都会出现它。没有专门渲染器的栏目会按目录自动列成一页。
 
-首页每个栏目是一行大号字；点一行进栏目，点一条进正文，从首页到任何一页不超过三次操作。`/etc/sections`、`/etc/landing` 和 `works/index.txt` 里的 `PLACEHOLDER` 注释标出了应该增删的位置；首页底部那行灰字是同一个提示在页面上的样子。
+`home` 的每个栏目是一行大号字；点一行进栏目，点一条进正文，从首页到任何一页不超过三次操作。`/etc/sections`、`/etc/landing` 和 `works/index.txt` 里的 `PLACEHOLDER` 注释标出了应该增删的位置；首页底部那行灰字是同一个提示在页面上的样子。
 
 ---
 
@@ -52,16 +53,31 @@ content/home/owner/works/index.txt  工作页的顺序：current / archive
 
 ## 使用方式
 
+### 中英文
+
+顶栏最右边的 `中文` / `EN` 一键切换语言，选择记在浏览器里；第一次打开时跟随浏览器语言。终端里也可以：
+
+```sh
+lang            # 在英文和中文之间切换
+lang zh         # 只看中文
+lang en         # 只看英文
+```
+
+英文仍是 `content/` 里的原文件，中文是它的 `.zh` 邻居：`/etc/landing.zh`、`/etc/sections.zh`、`/etc/motd.zh`。删掉某个 `.zh` 文件，那一页就回退到英文；新增翻译不需要改代码。页面自身的按钮、栏目标签和计数在 `packages/core/src/config/i18n.ts`。
+
 ### 浏览
 
 ```sh
-home                  # 首页：陈述 + 栏目索引
+hello                 # 回显 Hello, World!，再拉起首页
+home                  # 首页：陈述 + 照片 + 栏目索引
+index                 # 栏目与目录的地图；标签点开栏目，路径列出目录
+help                  # 短列表
+help all              # 完整指南（分页器）
 work                  # 荣誉、当前项目、归档、研究
 notes                 # 笔记索引：每个架子一栏，点一条直达
 log                   # 开发记录
 about                 # 长一点的陈述、CV、联系方式
 open <id>             # 按 /etc/sections 里的 id 打开任意栏目
-index                 # 栏目与目录的地图；标签点开栏目，路径列出目录
 ls -l /home/owner     # -n 关掉图标，-a 显示隐藏文件
 tree -p -L 2          # -p 显示权限位
 cat about.txt         # .md/.txt 会按页面排版
@@ -69,7 +85,7 @@ md about.md           # 在浏览器里渲染 Markdown
 pdf me.pdf            # 在浏览器里打开 PDF
 ```
 
-页面里的 `q` 或 `Esc` 关闭，`1`–`4` 直接换栏目，顶栏的栏目按钮在任何页面都能用。
+页面里的 `q` 或 `Esc` 关闭，`1`–`4` 直接换栏目，`open <id>` 在任何页面都能换栏目。
 
 ### 账户与权限
 
@@ -290,7 +306,7 @@ shell 只负责排版和打印——真终端没有这个端口，就会诚实�
 
 ```text
 content/             访客能 cat 的页面，也是唯一发布的目录
-  etc/sections       栏目表：首页与顶栏读这一份
+  etc/sections       栏目表：home 与 open 读这一份
   etc/landing        首页的照片、名字、role 与陈述
   etc/               账户、权限例外、登录脚本
   etc/skel/          新账号建号时铺进 home 的指南
@@ -300,7 +316,7 @@ content/             访客能 cat 的页面，也是唯一发布的目录
   home/ada/          一位朋友的家：hello.log 与 message.json 是谜题的入口
   home/ada/Otis Steel Company.jpg   一张照片，尾巴里有一个脚本
   root/backup/       0600 的私钥；shell 读不到，那个 httpd 读得到
-  usr/local/bin/     随机器发布的脚本：tour、garden、rain、skin、campfire
+  usr/local/bin/     随机器发布的脚本：hello、tour、garden、rain、skin、campfire
   usr/share/cowsay/  牛：ASCII 画，一份 .cow 一头
   usr/share/fortune/ 鸡汤、禅、程序格言，% 分隔条目
   usr/share/figlet/  字体：真正的 .flf，六行一副
@@ -317,7 +333,7 @@ docs/design.md       设计报告：三个系统与渲染分离
 
 加一个命令：在 `packages/core/src/shell/commands/` 里追加一项，`help`、`man`、Tab 补全都会自动读到它。
 
-加一个栏目（例如 `journal`）：在 `content/etc/sections` 加一行 `journal | Journal | ... | /home/owner/journal`，再建那个目录并放页面。首页、顶栏和 `open journal` 都会自动出现；没有专门渲染器时，栏目页会递归列出目录里的文档。要自定义版面，在 `packages/core/src/site/pages.ts` 的 `openSection` 里加一个 renderer，`pageview.ts` 不用动。
+加一个栏目（例如 `journal`）：在 `content/etc/sections` 加一行 `journal | Journal | ... | /home/owner/journal`，再建那个目录并放页面。`home` 页面和 `open journal` 都会自动出现；没有专门渲染器时，栏目页会递归列出目录里的文档。要自定义版面，在 `packages/core/src/site/pages.ts` 的 `openSection` 里加一个 renderer，`pageview.ts` 不用动。
 
 加一个脚本：在 `content/usr/local/bin/` 放一份以 `#!` 开头的文本，它就能按文件名运行；`chmod` 不需要，注释里也不需要写语言。想让新访客默认拿到什么，就放进 `content/etc/skel/`。
 

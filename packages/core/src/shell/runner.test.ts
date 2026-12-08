@@ -184,6 +184,16 @@ describe('shell', () => {
     expect(out).not.toContain(encodeURIComponent('ls /home/owner/works/projects'))
   })
 
+  it('runs hello by its name: the greeting, then the front page', async () => {
+    const { ctx } = boot({
+      user: ownerUser,
+      files: { '/usr/local/bin/hello': '#!/bin/sh\necho "Hello, World!"\nhome\n' },
+    })
+    const out = await runLine('hello', ctx)
+    expect(out.stdout).toContain('Hello, World!')
+    expect(out.stage).toMatchObject({ kind: 'page' })
+  })
+
   it('keeps links out of a pipe, a redirect and a pager', async () => {
     const { ctx, fs } = boot()
     const piped = await runLine('ls /home/owner | wc -l', ctx)

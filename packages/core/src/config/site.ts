@@ -10,6 +10,8 @@ export interface SiteConfig {
   /** Public home directory name, matching content/home/<owner>/. */
   owner: string
   title: string
+  /** The tab title when the reader switches to 中文. Empty means `title`. */
+  titleZh: string
   /** Recipient label included in guestbook mail. */
   email: string
   /**
@@ -41,9 +43,10 @@ export interface SiteConfig {
 }
 
 export const site: SiteConfig = {
-  hostname: 'Yujiang Adam Li\'s Homepage',
+  hostname: 'yujiang',
   owner: 'owner',
   title: 'Yujiang Adam Li\'s Homepage',
+  titleZh: '李宇江的个人主页',
   email: '2529319808@qq.com',
   // Formspree endpoint, confirmed. Empty means mail push only stages the letter.
   // Guests need no account: the browser POSTs JSON here and the form's own

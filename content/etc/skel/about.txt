@@ -42,7 +42,9 @@ Looking around
   cd ../owner               my home: notes, works, music
   cd ../ada                 a friend's home, and a story with a loose end
   index                     the map of wherever you are
-  help                      the whole guide
+  hello                     say hello, then open the front page
+  help                      the short list
+  help all                  the whole guide
   man <command>             one command, in full
 
 Small helpers worth knowing

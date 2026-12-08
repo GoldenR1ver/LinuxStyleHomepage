@@ -69,6 +69,12 @@ export async function runScript(ctx: ShellCtx, raw: string, argv: string[], opts
   let stdout = ''
   let stderr = ''
   let code = 0
+  /**
+   * A script may open a page (`hello` prints a greeting, then `home`). The last
+   * document a line produced is the one the pane shows, the same rule a typed
+   * line follows.
+   */
+  let stage: CommandResult['stage']
   const previousArgs = ctx.args
   const previousCwd = ctx.cwd
   const previousFunctions = { ...ctx.functions }
@@ -84,6 +90,7 @@ export async function runScript(ctx: ShellCtx, raw: string, argv: string[], opts
       const result = await ctx.reexec(command)
       if (result.stdout) stdout += result.stdout
       if (result.stderr) stderr += result.stderr
+      if (result.stage) stage = result.stage
       code = result.code
       if (result.exitPane || result.logout) break
       // A bare `exit` inside a script ends the script, not the login.
@@ -104,7 +111,7 @@ export async function runScript(ctx: ShellCtx, raw: string, argv: string[], opts
     delete ctx.env.SH_SOURCE
   }
 
-  return { code, stdout, stderr }
+  return stage ? { code, stdout, stderr, stage } : { code, stdout, stderr }
 }
 
 /**

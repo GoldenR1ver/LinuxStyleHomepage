@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { boot, ownerUser } from '../testkit'
 import { completeLine } from '../shell/complete'
+import { runLine } from '../shell/runner'
 import { frontPage, openSection, workPage } from './pages'
 
 const files = {
@@ -63,8 +64,68 @@ describe('the site pages', () => {
     expect(page.groups?.[1]?.links.map((link) => link.title)).toEqual(['History of art'])
   })
 
+  it('reads the .zh neighbours when the reader switches to Chinese', async () => {
+    const { rt, ctx } = boot({
+      user: ownerUser,
+      files: {
+        ...files,
+        '/etc/landing.zh':
+          'none\n李宇江\n\nrole: 计算机科学 · 南京大学\n\n南京大学的一名本科生。\n',
+        '/etc/sections.zh':
+          'work | 工作 | 项目 | /home/owner/works\n' +
+          'notes | 笔记 | 阅读 | /home/owner/notes\n' +
+          'log | 记录 | 建造 | /home/owner\n' +
+          'about | 关于 | 陈述 | /home/owner\n',
+        '/etc/motd.zh': '一名学生。\n',
+      },
+    })
+    rt.locale = 'zh'
+    const page = frontPage(rt, ownerUser)
+    expect(page.kicker).toBe('首页')
+    expect(page.title).toBe('李宇江')
+    expect(page.meta).toEqual(['计算机科学 · 南京大学'])
+    expect(page.sections?.map((section) => section.label)).toEqual(['工作', '笔记', '记录', '关于'])
+    expect(page.footer?.map((link) => link.title)).toContain('简历')
+
+    // A known shelf name is translated; an unknown one still reads as a title.
+    const notes = openSection(rt, ownerUser, 'notes')
+    expect(notes.groups?.map((group) => group.label)).toEqual(['计算机科学', '人文'])
+
+    // The command flips the runtime and the next page reads English again.
+    const result = await runLine('lang en', ctx)
+    expect(result.code).toBe(0)
+    expect(rt.locale).toBe('en')
+    expect(frontPage(rt, ownerUser).title).toBe('Yujiang Adam Li')
+  })
+
+  it('falls back to the English file when a translation is missing', () => {
+    const { rt } = boot({ user: ownerUser, files })
+    rt.locale = 'zh'
+    // No /etc/landing.zh in this fixture: the English landing still renders.
+    const page = frontPage(rt, ownerUser)
+    expect(page.title).toBe('Yujiang Adam Li')
+    expect(page.kicker).toBe('首页')
+  })
+
   it('completes a section name after open', () => {
     const { ctx } = boot({ user: ownerUser, files })
     expect(completeLine('open w', ctx).line).toBe('open work ')
+  })
+
+  it('reaches the map as a terminal table', async () => {
+    const { ctx } = boot({ user: ownerUser, files })
+    const text = await runLine('index', ctx)
+    expect(text.stage).toBeUndefined()
+    expect(text.stdout).toContain('Work')
+    expect(text.stdout).toContain('/home/owner/works')
+  })
+
+  it('keeps the short help short, and puts the rest behind help all', async () => {
+    const { ctx } = boot({ user: ownerUser, files })
+    const short = await runLine('help', ctx)
+    expect(short.pager).toBeUndefined()
+    expect(short.stdout).toContain('hello')
+    expect(short.stdout).not.toContain('mount')
+    expect((await runLine('help all', ctx)).pager).toContain('Commands')
   })
 })

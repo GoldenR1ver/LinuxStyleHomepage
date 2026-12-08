@@ -20,6 +20,9 @@ export const TEXT_EXTENSIONS: ReadonlySet<string> = new Set([
   '.yml',
   '.yaml',
   '.sh',
+  // A translated page is a neighbour: /etc/landing.zh is the Chinese reading
+  // of /etc/landing. The suffix is data, so `cat` and `vim` treat it as text.
+  '.zh',
   // The easter-egg formats, which are plain text by design so that `cat`,
   // `vim` and `cp` work on them like on any other file.
   '.cow',

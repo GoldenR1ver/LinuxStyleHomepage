@@ -73,6 +73,7 @@ export function boot(options?: {
       webhookUrl: options?.webhook ? 'https://example.test/hook' : '',
       bgm: options?.bgm ?? '',
     },
+    locale: 'en',
     fs,
     mail,
     outbox: createOutbox(),

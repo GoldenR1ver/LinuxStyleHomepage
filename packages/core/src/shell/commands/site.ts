@@ -2,6 +2,7 @@ import { basename } from '../../kernel/path'
 import { padEndDisplay, displayWidth } from '../../kernel/text'
 import { stripLinks } from '../../kernel/text'
 import { FsError } from '../../kernel/vfs'
+import { localeName, otherLocale, setLocale, strings, type Locale } from '../../config/i18n'
 import type { PaneDir } from '../../mux/mux'
 import { frontPage, openSection, readSections, workPage } from '../../site/pages'
 import { checkToken, isDarkGround, parseTheme, resolve, type Theme } from '../../style/theme'
@@ -20,19 +21,20 @@ export const siteCommands: CommandSpec[] = [
     manual:
       'Print a compact map: the section labels, the directory behind each one, and the reader\'s own home. A label opens the section; a path lists the directory. The front page itself is `home`.',
     run(ctx) {
+      const t = strings(ctx.rt.locale)
       const home = ctx.user.home
       const owner = `/home/${ctx.rt.site.owner}`
       const sections = readSections(ctx.rt, ctx.user)
       const rows: { label: string; command: string | null; path: string; note: string }[] = []
 
       rows.push({
-        label: '🏠 this directory',
+        label: t.indexThisDir,
         command: null,
         path: home,
-        note: home === owner ? 'the published home' : 'your home; write here',
+        note: home === owner ? t.indexPublished : t.indexHomeNote,
       })
       if (home !== owner && kind(ctx, owner) === 'dir') {
-        rows.push({ label: '👤 owner', command: 'open about', path: owner, note: 'the homepage' })
+        rows.push({ label: t.indexOwner, command: 'open about', path: owner, note: t.indexOwnerNote })
       }
       for (const section of sections) {
         rows.push({
@@ -60,7 +62,7 @@ export const siteCommands: CommandSpec[] = [
       const out: string[] = [`${ctx.user.name}@${ctx.env.HOSTNAME ?? 'home'}: index`, '']
       for (const row of rows) out.push(line(row))
       out.push('')
-      out.push(`Type ${link('home', 'home')} for the front page; click a label above to open it.`)
+      out.push(t.indexHint.replace(/\bhome\b/g, link('home', 'home')))
       return { code: 0, stdout: `${out.join('\n')}\n` }
     },
   },
@@ -70,9 +72,32 @@ export const siteCommands: CommandSpec[] = [
     summary: 'the front page',
     usage: 'home',
     manual:
-      'Open the front page: the statement, then the numbered index of sections. The same page greets a visitor on arrival, so nothing has to be typed to start reading.',
+      'Open the front page: the statement, the portrait, then the numbered index of sections. The same page greets a visitor on arrival, so nothing has to be typed to start reading; `hello` prints it again after the greeting.',
     run(ctx) {
-      return { code: 0, stage: { kind: 'page', title: 'Home', page: frontPage(ctx.rt, ctx.user) } }
+      const page = frontPage(ctx.rt, ctx.user)
+      return {
+        code: 0,
+        stage: { kind: 'page', title: strings(ctx.rt.locale).home, page },
+      }
+    },
+  },
+  {
+    name: 'lang',
+    group: 'site',
+    summary: 'switch the page language: English or 中文',
+    usage: 'lang [en|zh|toggle]',
+    manual:
+      'Without an argument, toggle between English and 中文. `lang en` and `lang zh` choose one. The page remembers the choice in this browser, and the front page, the masthead and the section labels follow it.\n\nA text file may carry a `.zh` neighbour: /etc/landing.zh, /etc/sections.zh and /etc/motd.zh are read instead when the language is 中文, and the English file is the fallback. Adding a translation is a file, not a code change.',
+    run(ctx, args) {
+      if (args.length > 1) throw new FsError('EINVAL', 'too many arguments')
+      const raw = (args[0] ?? '').toLowerCase()
+      let next: Locale
+      if (!raw || raw === 'toggle') next = otherLocale(ctx.rt.locale)
+      else if (raw === 'en' || raw === 'english') next = 'en'
+      else if (raw === 'zh' || raw === 'cn' || raw === 'chinese' || raw === '中文') next = 'zh'
+      else return { code: 1, stderr: `lang: ${args[0]}: use en or zh\n` }
+      setLocale(ctx.rt, next)
+      return { code: 0, stdout: `${strings(next).languageSet(localeName(next))}\n` }
     },
   },
   {

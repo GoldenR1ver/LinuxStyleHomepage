@@ -6,6 +6,7 @@ import { readSections } from '../site/pages'
 
 /** First argument of a subcommand-style command. Paths still complete after it. */
 const SUBCOMMANDS: Record<string, string[]> = {
+  help: ['all'],
   mail: ['status', 'add', 'reset', 'push', '-m', '-A', '--all'],
   mount: [...DEVICE_NAMES],
   umount: [...DEVICE_NAMES],
@@ -22,7 +23,7 @@ export function completeLine(line: string, ctx: ShellCtx): { line: string; match
   const parts = line.trim().split(/\s+/)
   if (!trailing && parts.length === 1) {
     const token = parts[0] ?? ''
-    const names = [...commandNames(), ...Object.keys(ctx.functions).sort()]
+    const names = [...commandNames(false), ...Object.keys(ctx.functions).sort()]
     const matches = names.filter((name) => name.startsWith(token))
     return apply('', token, matches, true)
   }

@@ -39,6 +39,93 @@ const specs: CommandSpec[] = [
 ].map(wrap)
 for (const spec of metaCommands(specs)) specs.push(wrap(spec))
 
+/**
+ * The short help is a path, not an inventory. Everything not named here is
+ * `more`: real, but not the first screen. `hidden` is the deeper machine �
+ * the account story, the sockets, the text plumbing and the toys � kept out of
+ * the short help and Tab completion so the front door stays quiet.
+ */
+const CORE = new Set([
+  'help',
+  'ls',
+  'cd',
+  'cat',
+  'open',
+  'home',
+  'vim',
+  'mail',
+  'man',
+  'clear',
+])
+
+const HIDDEN = new Set([
+  // The account and permission story: a hidden trail, not the front desk.
+  'su',
+  'sudo',
+  'passwd',
+  'login',
+  'logout',
+  'capsh',
+  'umask',
+  'chmod',
+  'chown',
+  'free',
+  'du',
+  'df',
+  'ps',
+  'uname',
+  'hostname',
+  'date',
+  'id',
+  'restore',
+  // The ada puzzle and the two-pane socket.
+  'ip',
+  'ss',
+  'nc',
+  'ssh',
+  'curl',
+  // Text plumbing that only scripts need.
+  'printf',
+  'seq',
+  'basename',
+  'dirname',
+  'tee',
+  'cut',
+  'tr',
+  'true',
+  'false',
+  // Devices and theme: browser extras, not shell basics.
+  'style',
+  'mount',
+  'umount',
+  // Deeper shell features; still reachable by name.
+  'source',
+  'alias',
+  'unalias',
+  'export',
+  'env',
+  'functions',
+  'unfunction',
+  // Toys: keep the signature four, hide the rest.
+  'aafire',
+  'anim',
+  'apt-get',
+  'banner',
+  'cal',
+  'cowthink',
+  'frame',
+  'hollywood',
+  'make',
+  'matrix',
+  'rev',
+  'sl',
+  'yes',
+])
+
+for (const spec of specs) {
+  spec.tier = CORE.has(spec.name) ? 'core' : HIDDEN.has(spec.name) ? 'hidden' : 'more'
+}
+
 const map = new Map<string, CommandSpec>()
 for (const spec of specs) {
   if (map.has(spec.name)) throw new Error(`duplicate command ${spec.name}`)
@@ -49,8 +136,16 @@ export function lookup(name: string): CommandSpec | undefined {
   return map.get(name)
 }
 
-export function commandNames(): string[] {
-  return [...map.keys()].sort()
+/**
+ * Command names for completion. Hidden commands are omitted by default so a
+ * visitor is not handed the whole machine at the first Tab; `lookup` and `man`
+ * still find every entry.
+ */
+export function commandNames(includeHidden = true): string[] {
+  return specs
+    .filter((spec) => includeHidden || spec.tier !== 'hidden')
+    .map((spec) => spec.name)
+    .sort()
 }
 
 export function allCommands(): CommandSpec[] {
@@ -87,6 +182,7 @@ const labels = [
 
 const GUIDE = `Pages
   [1;33m/home/owner[0m                     about, projects, notes, resume
+  hello                           the greeting, then this front page
   cat about.txt                   
   vim about.txt                   
   md about.md                     open markdown file in browser
@@ -115,41 +211,20 @@ Guestbook
 Scratch
   ~                           /tmp/<you>, this browser only
 
-Devices
-  ls /dev                     style, speaker, null
-  mount -l                    what is attached to this session
-  mount style 1               change the page; a row joins the mount table
-  mount style mine.theme      wear a file you wrote
-  style get --bg              read one value the page is using
-  style set --bg #fafafa      change one element, this session only
-  style dump > mine.theme     save what you see as a theme file
-  umount style                follow the browser again
-  mount speaker               play ~/music/long-long-day.mp3, on repeat
-  mount speaker ~/music/x.mp3 play another file from this filesystem
-  mount speaker off           pause; volume 0-100 sets the level
-
 Scripts and art
   [1;33msh script.sh[0m                   run a file of shell lines
   sh -x script.sh                  ... printing each line first
-  source helpers.sh                read lines into this pane; functions stay
   tour / garden / rain / skin      the scripts this machine ships
   cat /usr/local/bin/tour          read one; it is a text file
-  banner HOME                      five-row block letters
-  anim type "loading…"             a reveal the page performs
-  anim fade -r 40 "a\\nb"           one line at a time
-  frame "a heading"                a box around text
   A file on PATH that starts with #! runs by its bare name.
 
 Toys
   [1;33mfortune | cowsay[0m             a proverb, said by a cow
-  fortune | cowthink               ...thought, with small circles
   fortune | cowsay | lolcat        and in rainbow
   [1;33mfortune | figlet[0m             the same proverb, set in a typeface
   figlet -L                        the fonts in /usr/share/figlet
   figlet -f small -w 60 hello      pick a font, wrap the block
   cat /usr/share/figlet/standard.flf   the typeface is a text file
-  aafire                           a fire: a filmstrip of frames
-  aafire -s 7 -r 12 -f 4           a repeatable fire, in a size you choose
   lolcat -f 2 -S 3 file            colour, its speed and its offset
   fortune -l                       the proverb files, and where they live
   fortune -f tao / fortune 2       one file, or one entry you can cite
@@ -157,13 +232,6 @@ Toys
   cowsay -e "^^" -W 20 hi          the eyes, the width of the bubble
   cat /usr/share/cowsay/tux.cow    a cow is ASCII in a text file
   cat /usr/share/fortune/tao.fortune   so is a proverb; % separates them
-  sl                               a locomotive, because you typed ls
-  yes | head -n 3                  twenty y, three of them survive
-  rev / cal / matrix [rows]        reverse, a calendar, falling glyphs
-  apt-get moo                      have you mooed today?
-  make me a sandwich               What? Make it yourself.
-  sudo make me a sandwich          Okay.
-  hollywood                        look busy for exactly 24 lines
 
 Pictures
   [1;33mtiv photo.jpg[0m                 draw it in cells, two pixels per character
@@ -171,15 +239,6 @@ Pictures
   tiv ../ada/'Otis Steel Company.jpg'    a portrait, half a screen tall
   sh ../ada/'Otis Steel Company.jpg'     running a picture runs its trailer
   A picture can carry a script after its end marker. tiv draws it, never runs it.
-
-Shell functions
-  [1;33mname() { commands; }[0m         define, all on one line
-  greet() { echo "hi $1"; }        $1..$9, $#, $@
-  greet ada                        call it
-  functions                        list this pane's functions
-  unfunction greet                 remove one
-  A function may call another at most 6 levels deep. It replaces no builtin,
-  may not define another function, and is not saved across a refresh.
 
 This terminal is equipped with [1;33mtmux and vim[0m.
 Keys
@@ -201,20 +260,7 @@ Ctrl-b, then
   0-9                         select window
   tmux list-windows           the same table from the shell
 
-Accounts
-  id                          your uid and groups
-  su [user]                   switch user, asks the target password
-  sudo -u root command        wheel only, asks your own password
-  ssh -i key root@127.0.0.1   log in with a private key
-  ip / ss                     addresses and listening sockets
-
-Connections (two panes, one page)
-  nc -l 7777                  listen; it shows up in ss while it waits
-  nc 7777 hello               connect and send one line
-  sh -i >& /dev/tcp/127.0.0.1/7777 0>&1
-                              hand a shell to the other end of the socket
-  > /dev/tcp/127.0.0.1/7777   a connection, not a file: no such file exists
-  Hosts are ignored: both ends are in this page, because both are panes.
+Some commands are not listed here. Read the files, or try a name with man.
 
 man <command> prints a longer description.
 
@@ -226,18 +272,46 @@ function metaCommands(all: CommandSpec[]): CommandSpec[] {
       name: 'help',
       group: 'site',
       summary: 'site guide and commands',
-      usage: 'help [command]',
+      usage: 'help [command] | help all',
       manual:
-        'Opens the guide in the pager: space or f pages down, b pages up, j/k move, g/G jump, q quits. A command name prints just that entry.',
+        'Without an argument, prints the short list. `help all` opens the full guide in the pager: space or f pages down, b pages up, j/k move, g/G jump, q quits. A command name prints just that entry.',
       run(_ctx, args) {
         const name = args[0]
-        if (name) {
+        if (name && name !== 'all') {
           const spec = all.find((item) => item.name === name)
           if (!spec) return { code: 1, stderr: `help: ${name}: not found\n` }
           return { code: 0, stdout: `${spec.name} - ${spec.summary}\n  ${spec.usage}\n\n${spec.manual}\n` }
         }
+        // The short list is the welcome mat: enough to start reading, nothing
+        // about mount tables, sockets or the account story.
+        if (!name) {
+          const short: [string, string][] = [
+            ['hello', 'start here: the greeting and the front page'],
+            ['index', 'the map of the sections'],
+            ['ls', 'list this directory'],
+            ['cat', 'read a file'],
+            ['cd', 'move'],
+            ['open', 'work / notes / log / about'],
+            ['home', 'the front page'],
+            ['vim', 'write a note'],
+            ['mail', 'send it'],
+            ['man', 'one command, in full'],
+            ['tour', 'a thirty-second walk'],
+            ['help all', 'the whole guide'],
+          ]
+          const lines = [
+            '\x1b[1mhome\x1b[0m  a personal homepage you read through a shell.',
+            '',
+            ...short.map(([cmd, summary]) => `  ${padEndDisplay(cmd, 10)}${summary}`),
+            '',
+            "Type 'help <command>' for one entry.",
+          ]
+          return { code: 0, stdout: `${lines.join('\n')}\n` }
+        }
+        // `help all`: the whole machine, in the pager. The short list above is
+        // the path; this is what a reader asks for when they want the map.
         const intro = `\x1b[1mhome\x1b[0m  a personal homepage you read through a shell.
-The front page is printed on arrival; every numbered row is clickable.
+Type 'home' for the front page; every numbered row is clickable.
 
 \x1b[34mColumns
   home        the statement and the index
@@ -257,12 +331,11 @@ Type 'help <command>' for one entry, 'man <command>' for the long form.\x1b[0m`
         const lines = [intro, '', GUIDE.trimEnd(), '', 'Commands', '']
         for (const [group, label] of labels) {
           lines.push(label)
-          for (const spec of all.filter((item) => item.group === group)) {
+          for (const spec of all.filter((item) => item.group === group && item.tier !== 'hidden')) {
             lines.push(`  ${padEndDisplay(spec.name, 12)}${spec.summary}`)
           }
           lines.push('')
         }
-        // The first screen is the introduction; space opens the guide and the command list.
         return { code: 0, pager: `${lines.join('\n').trimEnd()}\n` }
       },
     },

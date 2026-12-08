@@ -101,6 +101,8 @@ function runtime(): Runtime {
   const fs = new VirtualFS(buildImage(CONTENT))
   return {
     site,
+    // A real terminal starts in English; `lang zh` switches for this session.
+    locale: 'en',
     fs,
     mail: new MemoryMail(false),
     outbox: createOutbox(),

@@ -1,4 +1,5 @@
 import type { VirtualFS } from '../kernel/vfs'
+import type { Locale } from '../config/i18n'
 import type { SiteConfig } from '../config/site'
 import type { SessionHost } from '../mux/mux'
 import type { Mailer } from '../remote/mail'
@@ -21,6 +22,19 @@ export interface Proc {
  */
 export interface Runtime {
   site: SiteConfig
+  /**
+   * The reader's language. A Chinese reader gets the `.zh` neighbour of a text
+   * file when one exists, and the same language decides the labels in the
+   * masthead and the section pages.
+   */
+  locale: Locale
+  /** Remember the choice. The browser writes localStorage; a CLI leaves it out. */
+  saveLocale?: (locale: Locale) => void
+  /**
+   * The page's chance to redraw its chrome when `lang` changes the language
+   * from inside the shell. The shell never touches the DOM, so this is a port.
+   */
+  onLocaleChange?: (locale: Locale) => void
   fs: VirtualFS
   mail: Mailer
   outbox: Outbox

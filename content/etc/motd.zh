@@ -1,0 +1,9 @@
+欢迎访问李宇江的个人主页。我是南京大学的一名本科生，目前大四。我的研究兴趣包括基于大语言模型的多智能体系统、计算社会科学与可信社交媒体。
+
+我最近的研究主题是行为软件工程（Behavioral Software Engineering）与开源软件社区中的认可与不平等。
+
+如果你有相似的兴趣，欢迎通过邮件 2529319808@qq.com 或 yujiangli@smail.nju.edu.cn 联系我，也可以直接在本页留言。此外，你也可以在这里阅读我对感兴趣书籍与主题的笔记。
+
+我参与了论文《Preserving Topological Information for Social Network Condensation via Knowledge Distillation》的工作，该论文获得了 2025 年国际社会计算大会（ICSC 2025）最佳论文奖。我参与了 GNN 到 MLP 蒸馏部分的设计，并把它从我最初的实现推进到正式发表论文中的版本。
+
+我独立完成了若干项目，包括「SpecGate」人机协同敏捷开发架构、《礼物的流动：一个多智能体社会学模拟》、「大简」中国书法风格识别系统，以及 DoJot：一个面向雀魂网页客户端的麻将 AI。你可以在 /home/owner/works/ 目录中查看更多细节。

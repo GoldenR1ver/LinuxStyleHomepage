@@ -1,0 +1,7 @@
+#!/bin/sh
+# hello — the greeting this site started as, then the page it belongs to.
+#
+# Every line here is what you would type at the prompt, which is the point:
+# read it with `cat /usr/local/bin/hello`, change it, run it again by its name.
+echo "Hello, World!"
+home

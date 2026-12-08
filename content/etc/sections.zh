@@ -1,0 +1,13 @@
+# /etc/sections.zh — 中文栏目表，顺序即首页顺序。
+#
+# 每行一个栏目：   id | 标签 | 说明 | 路径
+#   id      open 接受的词，也是顶栏里的键
+#   标签    首页和每一页顶栏打印的词
+#   说明    一行短句，灰色显示
+#   路径    这张文件系统里的一个目录或单个文件
+#
+# 删掉这个文件，页面就回到英文的 /etc/sections。
+work | 工作 | 项目、研究与荣誉 | /home/owner/works
+notes | 笔记 | 四个书架上的阅读笔记 | /home/owner/notes
+log | 记录 | 这台机器是怎么搭起来的 | /home/owner
+about | 关于 | 个人陈述、简历与联系方式 | /home/owner

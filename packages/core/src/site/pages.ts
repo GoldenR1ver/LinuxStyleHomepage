@@ -11,6 +11,7 @@
  */
 
 import type { Runtime } from '../app/runtime'
+import { strings, zhTerm, type Locale } from '../config/i18n'
 import { publicHome } from '../config/site'
 import { basename, dirname, resolve } from '../kernel/path'
 import { stripAll } from '../kernel/text'
@@ -106,6 +107,29 @@ function text(fs: VirtualFS, user: User, path: string): string | null {
   }
 }
 
+/**
+ * Read `<path>.zh` for a Chinese reader, and the English file when the
+ * translation is absent. The fallback is the whole point: a page copied from
+ * an old build still renders, and adding a translation never has to be all or
+ * nothing.
+ */
+function localizedText(fs: VirtualFS, user: User, path: string, locale: Locale): string | null {
+  if (locale !== 'en') {
+    const translated = text(fs, user, `${path}.${locale}`)
+    if (translated !== null) return translated
+  }
+  return text(fs, user, path)
+}
+
+/** A name from a file or directory, translated when the table knows the word. */
+function labelFor(name: string, locale: Locale): string {
+  if (locale === 'zh') {
+    const translated = zhTerm(name)
+    if (translated) return translated
+  }
+  return humanize(name)
+}
+
 function stat(fs: VirtualFS, user: User, path: string) {
   try {
     return fs.stat(user, path)
@@ -195,15 +219,23 @@ function arg(value: string): string {
  */
 export function readSections(rt: Runtime, user: User): SiteSection[] {
   const owner = publicHome(rt.site)
-  const fallback: { id: string; label: string; note: string; path: string }[] = [
-    { id: 'work', label: 'Work', note: 'projects, research and honors', path: `${owner}/works` },
-    { id: 'notes', label: 'Notes', note: 'reading notes', path: `${owner}/notes` },
-    { id: 'log', label: 'Log', note: 'how this machine was built', path: owner },
-    { id: 'about', label: 'About', note: 'statement, CV and contact', path: owner },
-  ]
+  const fallback: { id: string; label: string; note: string; path: string }[] =
+    rt.locale === 'zh'
+      ? [
+          { id: 'work', label: '工作', note: '项目、研究与荣誉', path: `${owner}/works` },
+          { id: 'notes', label: '笔记', note: '阅读笔记', path: `${owner}/notes` },
+          { id: 'log', label: '记录', note: '这台机器是如何搭起来的', path: owner },
+          { id: 'about', label: '关于', note: '个人陈述、简历与联系方式', path: owner },
+        ]
+      : [
+          { id: 'work', label: 'Work', note: 'projects, research and honors', path: `${owner}/works` },
+          { id: 'notes', label: 'Notes', note: 'reading notes', path: `${owner}/notes` },
+          { id: 'log', label: 'Log', note: 'how this machine was built', path: owner },
+          { id: 'about', label: 'About', note: 'statement, CV and contact', path: owner },
+        ]
 
   const rows: { id: string; label: string; note: string; path: string }[] = []
-  const source = text(rt.fs, user, SECTIONS)
+  const source = localizedText(rt.fs, user, SECTIONS, rt.locale)
   if (source) {
     for (const raw of source.split('\n')) {
       const line = raw.trim()
@@ -306,7 +338,7 @@ interface Landing {
 }
 
 function readLanding(rt: Runtime, user: User): Landing {
-  const source = text(rt.fs, user, LANDING) ?? ''
+  const source = localizedText(rt.fs, user, LANDING, rt.locale) ?? ''
   const raw = source
     .split('\n')
     .map((line) => line.trim())
@@ -335,6 +367,7 @@ function readLanding(rt: Runtime, user: User): Landing {
 }
 
 export function frontPage(rt: Runtime, user: User): PageModel {
+  const t = strings(rt.locale)
   const sections = readSections(rt, user)
   const nav = navOf(sections)
   const landing = readLanding(rt, user)
@@ -345,21 +378,21 @@ export function frontPage(rt: Runtime, user: User): PageModel {
 
   const footer: PageLink[] = []
   if (isFile(rt.fs, user, `${owner}/me.pdf`)) {
-    footer.push({ title: 'Curriculum vitae', meta: 'PDF', command: `pdf ${arg(`${owner}/me.pdf`)}` })
+    footer.push({ title: t.curriculumVitae, meta: 'PDF', command: `pdf ${arg(`${owner}/me.pdf`)}` })
   }
   if (isFile(rt.fs, user, `${owner}/me_EN.pdf`)) {
-    footer.push({ title: 'CV (English)', meta: 'PDF', command: `pdf ${arg(`${owner}/me_EN.pdf`)}` })
+    footer.push({ title: t.cvEnglish, meta: 'PDF', command: `pdf ${arg(`${owner}/me_EN.pdf`)}` })
   }
   if (email) footer.push({ title: email, href: `mailto:${email}` })
   if (user.name !== rt.site.owner && isFile(rt.fs, user, `${user.home}/about.txt`)) {
-    footer.push({ title: 'Guestbook', command: `cat ${arg(`${user.home}/about.txt`)}` })
+    footer.push({ title: t.guestbook, command: `cat ${arg(`${user.home}/about.txt`)}` })
   }
-  footer.push({ title: 'help', command: 'help' })
+  footer.push({ title: t.help, command: 'help' })
 
   return {
     format: 'front',
     variation: 'home',
-    kicker: 'HOME',
+    kicker: t.homeKicker,
     title: landing.title,
     standfirst: body,
     meta: landing.role ? [landing.role] : [],
@@ -367,14 +400,14 @@ export function frontPage(rt: Runtime, user: User): PageModel {
     nav,
     portrait: landing.portrait ? portraitOf(rt, user, landing.portrait) : undefined,
     footer,
-    placeholder: `${String(sections.length + 1).padStart(2, '0')}  a new section — add one line in /etc/sections`,
+    placeholder: t.newSection(String(sections.length + 1).padStart(2, '0')),
   }
 }
 
 function portraitOf(rt: Runtime, user: User, path: string): { url: string; alt: string } | undefined {
   const full = path.startsWith('/') ? path : resolve('/', path)
   const url = urlOf(rt.fs, user, full)
-  return url ? { url, alt: 'Portrait' } : undefined
+  return url ? { url, alt: strings(rt.locale).portrait } : undefined
 }
 
 /* ------------------------------------------------------------------ */
@@ -389,7 +422,7 @@ function projectLink(rt: Runtime, user: User, dir: string): PageLink | null {
   const link = field(record, 'link')
   const meta = [hostOf(link), ...languageTags(record)].filter(Boolean).slice(0, 3).join(' · ')
   return {
-    title: record.title || humanize(basename(dir)),
+    title: record.title || labelFor(basename(dir), rt.locale),
     meta: meta || undefined,
     note: summary ? excerpt(summary, 150) : undefined,
     command: `work ${arg(dir)}`,
@@ -411,6 +444,7 @@ function parseWorkIndex(value: string): { group: string; name: string }[] {
 }
 
 function buildWork(rt: Runtime, user: User, section: SiteSection): PageModel {
+  const t = strings(rt.locale)
   const root = section.path
   const projectsDir = `${root}/projects`
   const researchDir = `${root}/researches`
@@ -448,7 +482,7 @@ function buildWork(rt: Runtime, user: User, section: SiteSection): PageModel {
     // beneath it. Two long strings side by side never fit in a column.
     honours.push({
       title: excerpt(award, 160),
-      note: record.title || humanize(basename(dir)),
+      note: record.title || labelFor(basename(dir), rt.locale),
       command: `work ${arg(dir)}`,
     })
   }
@@ -458,7 +492,7 @@ function buildWork(rt: Runtime, user: User, section: SiteSection): PageModel {
     const record = parseRecord(body)
     const summary = field(record, 'area')
     research.push({
-      title: record.title || humanize(basename(dir)),
+      title: record.title || labelFor(basename(dir), rt.locale),
       meta: [hostOf(field(record, 'link')), field(record, 'published')].filter(Boolean).join(' · ') || undefined,
       note: summary ? excerpt(summary, 150) : undefined,
       command: `work ${arg(dir)}`,
@@ -466,34 +500,34 @@ function buildWork(rt: Runtime, user: User, section: SiteSection): PageModel {
   }
 
   const pageGroups: PageGroup[] = []
-  if (honours.length) pageGroups.push({ label: 'Honors', links: honours })
+  if (honours.length) pageGroups.push({ label: t.honors, links: honours })
   for (const key of ['current', 'archive']) {
     const dirs = groups.get(key) ?? []
     if (!dirs.length) continue
     const links = dirs.map((dir) => projectLink(rt, user, dir)).filter((link): link is PageLink => Boolean(link))
     if (!links.length) continue
     pageGroups.push({
-      label: key === 'current' ? 'Current work' : 'Archive',
+      label: key === 'current' ? t.currentWork : t.archive,
       links,
     })
   }
-  if (research.length) pageGroups.push({ label: 'Research', links: research })
+  if (research.length) pageGroups.push({ label: t.research, links: research })
 
   const overview = text(rt.fs, user, `${root}/projects/projects.log`)
   const standfirst = overview ? paragraphs(overview).slice(0, 1) : []
-  const meta = [`${projectDirs.length} projects`, `${researchDirs.length} paper${researchDirs.length === 1 ? '' : 's'}`]
-  if (honours.length) meta.push(`${honours.length} award${honours.length === 1 ? '' : 's'}`)
+  const meta = [t.projects(projectDirs.length), t.papers(researchDirs.length)]
+  if (honours.length) meta.push(t.awards(honours.length))
 
   return {
     format: 'index',
     variation: 'work',
-    kicker: 'WORK',
+    kicker: t.workKicker,
     title: section.label,
     standfirst,
     meta,
     groups: pageGroups,
     nav: navOf(readSections(rt, user)),
-    footer: [{ title: 'Return to the front page', command: 'home' }],
+    footer: [{ title: t.returnFront, command: 'home' }],
   }
 }
 
@@ -529,6 +563,7 @@ function projectFiles(rt: Runtime, user: User, dir: string): PageLink[] {
 }
 
 export function workPage(rt: Runtime, user: User, raw: string): PageModel {
+  const t = strings(rt.locale)
   const dir = resolveWorkDir(rt, user, raw)
   const body = text(rt.fs, user, `${dir}/about.log`)
   if (!body) throw new FsError('ENOENT', `no about.log in ${dir}`)
@@ -574,21 +609,21 @@ export function workPage(rt: Runtime, user: User, raw: string): PageModel {
       buffer.push(line.trim())
     }
     flush()
-    blocks.push({ label: humanize(item.label), paragraphs: prose.filter(Boolean), items })
+    blocks.push({ label: labelFor(item.label, rt.locale), paragraphs: prose.filter(Boolean), items })
   }
 
   const files = projectFiles(rt, user, dir)
-  const footer: PageLink[] = [{ title: 'Return to work', command: 'open work' }]
+  const footer: PageLink[] = [{ title: t.returnWork, command: 'open work' }]
   if (link) footer.push({ title: hostOf(link) || 'Repository', href: link.trim() })
 
   return {
     format: 'article',
     variation: 'work',
-    kicker: 'WORK',
-    title: record.title || humanize(basename(dir)),
+    kicker: t.workKicker,
+    title: record.title || labelFor(basename(dir), rt.locale),
     meta,
     blocks,
-    groups: files.length ? [{ label: 'Files', links: files }] : undefined,
+    groups: files.length ? [{ label: t.files, links: files }] : undefined,
     nav,
     footer,
   }
@@ -627,7 +662,7 @@ function walkNotes(rt: Runtime, user: User, base: string, top: string): string[]
   return out
 }
 
-function noteLink(path: string, shelf: string): PageLink | null {
+function noteLink(path: string, shelf: string, locale: Locale): PageLink | null {
   const command = noteCommand(path)
   if (!command) return null
   const folder = dirname(path)
@@ -638,7 +673,7 @@ function noteLink(path: string, shelf: string): PageLink | null {
   const stem = basename(path).replace(/\.[^.]+$/, '').toLowerCase()
   if (parts.length && (parts[parts.length - 1] ?? '').toLowerCase() === stem) parts.pop()
   const kind = path.split('.').pop()?.toUpperCase() ?? ''
-  const meta = [...parts, kind].filter(Boolean).join(' · ')
+  const meta = [...parts.map((part) => labelFor(part, locale)), kind].filter(Boolean).join(' · ')
   return { title: humanize(basename(path)), meta, command }
 }
 
@@ -654,6 +689,7 @@ function latestMonth(rt: Runtime, user: User, paths: string[]): string {
 }
 
 function buildNotes(rt: Runtime, user: User, section: SiteSection): PageModel {
+  const t = strings(rt.locale)
   const root = section.path
   const preferred = ['computer_science', 'mathematics', 'humanities', 'skills']
   const shelves = names(rt.fs, user, root)
@@ -673,14 +709,16 @@ function buildNotes(rt: Runtime, user: User, section: SiteSection): PageModel {
     all.push(...docs)
     const introText = text(rt.fs, user, `${dir}/${shelf}.log`)
     const intro = introText ? paragraphs(introText)[0] : ''
-    const links = docs.map((path) => noteLink(path, dir)).filter((link): link is PageLink => Boolean(link))
+    const links = docs
+      .map((path) => noteLink(path, dir, rt.locale))
+      .filter((link): link is PageLink => Boolean(link))
     if (!links.length) {
       // A shelf with only its note (skills) still deserves a row.
       const log = text(rt.fs, user, `${dir}/${shelf}.log`)
       if (log) {
         const note = paragraphs(log)[0] ?? ''
         links.push({
-          title: humanize(shelf),
+          title: labelFor(shelf, rt.locale),
           meta: 'LOG',
           note: note ? excerpt(note, 150) : undefined,
           command: `cat ${arg(`${dir}/${shelf}.log`)}`,
@@ -689,7 +727,7 @@ function buildNotes(rt: Runtime, user: User, section: SiteSection): PageModel {
     }
     if (!links.length) continue
     groups.push({
-      label: humanize(shelf),
+      label: labelFor(shelf, rt.locale),
       note: intro ? excerpt(intro, 150) : undefined,
       links,
     })
@@ -697,20 +735,20 @@ function buildNotes(rt: Runtime, user: User, section: SiteSection): PageModel {
 
   const updated = latestMonth(rt, user, all)
   const total = groups.reduce((sum, group) => sum + group.links.length, 0)
-  const meta = [`${total} notes`, `${groups.length} shelves`]
-  if (updated) meta.push(`updated ${updated}`)
+  const meta = [t.notes(total), t.shelves(groups.length)]
+  if (updated) meta.push(t.updated(updated))
 
   return {
     format: 'index',
     variation: 'notes',
-    kicker: 'READING NOTES',
+    kicker: t.notesKicker,
     title: section.label,
     standfirst: section.note ? [section.note] : undefined,
     meta,
     groups,
     nav: navOf(readSections(rt, user)),
-    footer: [{ title: 'Return to the front page', command: 'home' }],
-    placeholder: 'Add a note to any shelf in /home/owner/notes — the index reads the directory.',
+    footer: [{ title: t.returnFront, command: 'home' }],
+    placeholder: t.addNote,
   }
 }
 
@@ -719,6 +757,7 @@ function buildNotes(rt: Runtime, user: User, section: SiteSection): PageModel {
 /* ------------------------------------------------------------------ */
 
 function buildLog(rt: Runtime, user: User, section: SiteSection): PageModel {
+  const t = strings(rt.locale)
   const owner = publicHome(rt.site)
   const dir = isDir(rt.fs, user, `${section.path}/log`) ? `${section.path}/log` : section.path
   const found = names(rt.fs, user, dir).filter((name) => /^development-log.*\.md$/i.test(name))
@@ -731,8 +770,8 @@ function buildLog(rt: Runtime, user: User, section: SiteSection): PageModel {
     // paragraph below it.
     const first = prose[1] ?? prose[0] ?? ''
     links.push({
-      title: /\.en\.md$/i.test(name) ? 'Development log' : '开发记录',
-      meta: /\.en\.md$/i.test(name) ? 'ENGLISH' : '中文',
+      title: /\.en\.md$/i.test(name) ? t.developmentLogEnglish : t.developmentLog,
+      meta: /\.en\.md$/i.test(name) ? t.english : t.chinese,
       note: first ? excerpt(first, 170) : undefined,
       command: `md ${arg(path)}`,
     })
@@ -743,40 +782,45 @@ function buildLog(rt: Runtime, user: User, section: SiteSection): PageModel {
   return {
     format: 'index',
     variation: 'log',
-    kicker: 'LOG',
+    kicker: t.logKicker,
     title: section.label,
     standfirst: section.note ? [section.note] : undefined,
-    meta: [`${links.length} ${links.length === 1 ? 'entry' : 'entries'}`],
-    groups: links.length ? [{ label: 'Entries', links }] : [],
+    meta: [t.entryCount(links.length)],
+    groups: links.length ? [{ label: t.entries, links }] : [],
     nav: navOf(readSections(rt, user)),
-    footer: [{ title: 'Return to the front page', command: 'home' }],
-    placeholder: 'Write the next entry in /home/owner/development-log.md — this page lists both languages.',
+    footer: [{ title: t.returnFront, command: 'home' }],
+    placeholder: t.writeLog,
   }
 }
 
 function buildAbout(rt: Runtime, user: User, section: SiteSection): PageModel {
+  const t = strings(rt.locale)
   const owner = publicHome(rt.site)
-  const body = text(rt.fs, user, MOTD) ?? ''
+  const body = localizedText(rt.fs, user, MOTD, rt.locale) ?? ''
   const prose = paragraphs(body)
     .filter((line) => !/^Type\s+'/.test(line) && !/^I have independently completed/.test(line))
-    .map((line, index) => (index === 0 ? line.replace(/^Welcome to visit[^.]*\.\s*/i, '') : line))
+    .map((line, index) =>
+      index === 0
+        ? line.replace(/^Welcome to visit[^.]*\.\s*/i, '').replace(/^欢迎访问[^。]*。\s*/, '')
+        : line,
+    )
     .filter(Boolean)
   const email =
     prose.join(' ').match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i)?.[0] ?? rt.site.email.trim()
 
   const links: PageLink[] = []
   if (isFile(rt.fs, user, `${owner}/me.pdf`)) {
-    links.push({ title: 'Curriculum vitae', meta: 'PDF', command: `pdf ${arg(`${owner}/me.pdf`)}` })
+    links.push({ title: t.curriculumVitae, meta: 'PDF', command: `pdf ${arg(`${owner}/me.pdf`)}` })
   }
   if (isFile(rt.fs, user, `${owner}/me_EN.pdf`)) {
-    links.push({ title: 'CV (English)', meta: 'PDF', command: `pdf ${arg(`${owner}/me_EN.pdf`)}` })
+    links.push({ title: t.cvEnglish, meta: 'PDF', command: `pdf ${arg(`${owner}/me_EN.pdf`)}` })
   }
   if (isFile(rt.fs, user, `${owner}/about.txt`)) {
-    links.push({ title: 'About this machine', meta: 'TXT', command: `cat ${arg(`${owner}/about.txt`)}` })
+    links.push({ title: t.aboutMachine, meta: 'TXT', command: `cat ${arg(`${owner}/about.txt`)}` })
   }
   if (isFile(rt.fs, user, `${owner}/works/projects/projects.log`)) {
     links.push({
-      title: 'Work, in the owner\'s words',
+      title: t.workInOwnWords,
       meta: 'LOG',
       command: `cat ${arg(`${owner}/works/projects/projects.log`)}`,
     })
@@ -785,15 +829,15 @@ function buildAbout(rt: Runtime, user: User, section: SiteSection): PageModel {
   return {
     format: 'article',
     variation: 'about',
-    kicker: 'ABOUT',
+    kicker: t.aboutKicker,
     title: section.label,
     standfirst: prose,
     meta: email ? [email] : [],
-    groups: links.length ? [{ label: 'Documents', links }] : undefined,
+    groups: links.length ? [{ label: t.documents, links }] : undefined,
     nav: navOf(readSections(rt, user)),
     footer: [
       ...(email ? [{ title: email, href: `mailto:${email}` }] : []),
-      { title: 'Return to the front page', command: 'home' },
+      { title: t.returnFront, command: 'home' },
     ],
   }
 }
@@ -803,10 +847,15 @@ function buildAbout(rt: Runtime, user: User, section: SiteSection): PageModel {
 /* ------------------------------------------------------------------ */
 
 function buildGeneric(rt: Runtime, user: User, section: SiteSection): PageModel {
+  const t = strings(rt.locale)
   const links: PageLink[] = []
   if (isFile(rt.fs, user, section.path)) {
     const command = noteCommand(section.path) ?? `cat ${arg(section.path)}`
-    links.push({ title: humanize(basename(section.path)), command, meta: section.path.split('.').pop()?.toUpperCase() })
+    links.push({
+      title: labelFor(basename(section.path), rt.locale),
+      command,
+      meta: section.path.split('.').pop()?.toUpperCase(),
+    })
   } else {
     const walk = (dir: string, depth: number) => {
       for (const name of names(rt.fs, user, dir)) {
@@ -817,11 +866,16 @@ function buildGeneric(rt: Runtime, user: User, section: SiteSection): PageModel 
         }
         const command = noteCommand(path)
         if (!command) continue
-        const folder = dirname(path).slice(section.path.length + 1)
+        const folder = dirname(path)
+          .slice(section.path.length + 1)
+          .split('/')
+          .filter(Boolean)
+          .map((part) => labelFor(part, rt.locale))
+          .join(' · ')
         const kind = path.split('.').pop()?.toUpperCase() ?? ''
         links.push({
-          title: humanize(name),
-          meta: [folder.replace(/\//g, ' · '), kind].filter(Boolean).join(' · '),
+          title: labelFor(name, rt.locale),
+          meta: [folder, kind].filter(Boolean).join(' · '),
           command,
         })
       }
@@ -830,13 +884,13 @@ function buildGeneric(rt: Runtime, user: User, section: SiteSection): PageModel 
   }
   return {
     format: 'index',
-    kicker: 'SECTION',
+    kicker: t.sectionKicker,
     title: section.label,
     standfirst: section.note ? [section.note] : undefined,
     groups: links.length ? [{ label: section.label, links }] : [],
     nav: navOf(readSections(rt, user)),
-    footer: [{ title: 'Return to the front page', command: 'home' }],
-    placeholder: links.length ? undefined : `Add a page to ${section.path} — this section reads the directory.`,
+    footer: [{ title: t.returnFront, command: 'home' }],
+    placeholder: links.length ? undefined : t.addPage(section.path),
   }
 }
 
