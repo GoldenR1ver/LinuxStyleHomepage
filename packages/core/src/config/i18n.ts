@@ -79,7 +79,6 @@ export interface Strings {
   homeKicker: string
   workKicker: string
   notesKicker: string
-  logKicker: string
   aboutKicker: string
   sectionKicker: string
   honors: string
@@ -87,7 +86,6 @@ export interface Strings {
   archive: string
   research: string
   files: string
-  entries: string
   documents: string
   returnFront: string
   returnWork: string
@@ -95,10 +93,6 @@ export interface Strings {
   cvEnglish: string
   guestbook: string
   help: string
-  developmentLog: string
-  developmentLogEnglish: string
-  english: string
-  chinese: string
   aboutMachine: string
   workInOwnWords: string
   portrait: string
@@ -113,11 +107,9 @@ export interface Strings {
   awards: (count: number) => string
   notes: (count: number) => string
   shelves: (count: number) => string
-  entryCount: (count: number) => string
   updated: (month: string) => string
   newSection: (number: string) => string
   addNote: string
-  writeLog: string
   addPage: (path: string) => string
   languageSet: (name: string) => string
 }
@@ -127,7 +119,6 @@ const en: Strings = {
   homeKicker: 'HOME',
   workKicker: 'WORK',
   notesKicker: 'READING NOTES',
-  logKicker: 'LOG',
   aboutKicker: 'ABOUT',
   sectionKicker: 'SECTION',
   honors: 'Honors',
@@ -135,7 +126,6 @@ const en: Strings = {
   archive: 'Archive',
   research: 'Research',
   files: 'Files',
-  entries: 'Entries',
   documents: 'Documents',
   returnFront: 'Return to the front page',
   returnWork: 'Return to work',
@@ -143,10 +133,6 @@ const en: Strings = {
   cvEnglish: 'CV (English)',
   guestbook: 'Guestbook',
   help: 'help',
-  developmentLog: 'Development log',
-  developmentLogEnglish: 'Development log',
-  english: 'ENGLISH',
-  chinese: '中文',
   aboutMachine: 'About this machine',
   workInOwnWords: "Work, in the owner's words",
   portrait: 'Portrait',
@@ -161,12 +147,9 @@ const en: Strings = {
   awards: (count) => `${count} award${count === 1 ? '' : 's'}`,
   notes: (count) => `${count} notes`,
   shelves: (count) => `${count} shelves`,
-  entryCount: (count) => `${count} ${count === 1 ? 'entry' : 'entries'}`,
   updated: (month) => `updated ${month}`,
   newSection: (number) => `${number}  a new section — add one line in /etc/sections`,
   addNote: 'Add a note to any shelf in /home/owner/notes — the index reads the directory.',
-  writeLog:
-    'Write the next entry in /home/owner/development-log.md — this page lists both languages.',
   addPage: (path) => `Add a page to ${path} — this section reads the directory.`,
   languageSet: (name) => `language: ${name}`,
 }
@@ -176,7 +159,6 @@ const zh: Strings = {
   homeKicker: '首页',
   workKicker: '工作',
   notesKicker: '阅读笔记',
-  logKicker: '记录',
   aboutKicker: '关于',
   sectionKicker: '栏目',
   honors: '荣誉',
@@ -184,7 +166,6 @@ const zh: Strings = {
   archive: '归档',
   research: '研究',
   files: '文件',
-  entries: '条目',
   documents: '文档',
   returnFront: '返回首页',
   returnWork: '返回工作',
@@ -192,10 +173,6 @@ const zh: Strings = {
   cvEnglish: '英文简历',
   guestbook: '留言板',
   help: '帮助',
-  developmentLog: '开发记录',
-  developmentLogEnglish: '开发记录（英文）',
-  english: '英文',
-  chinese: '中文',
   aboutMachine: '关于这台机器',
   workInOwnWords: '工作，用我自己的话',
   portrait: '头像',
@@ -210,12 +187,9 @@ const zh: Strings = {
   awards: (count) => `${count} 项荣誉`,
   notes: (count) => `${count} 篇笔记`,
   shelves: (count) => `${count} 个书架`,
-  entryCount: (count) => `${count} 条记录`,
   updated: (month) => `更新于 ${month}`,
   newSection: (number) => `${number}  新栏目 —— 在 /etc/sections 里加一行`,
   addNote: '在 /home/owner/notes 的任意书架里放一篇笔记 —— 索引会读取这个目录。',
-  writeLog:
-    '在 /home/owner/development-log.md 写下一条记录 —— 这一页会列出中英文两个版本。',
   addPage: (path) => `往 ${path} 放一个页面 —— 这个栏目会读取目录。`,
   languageSet: (name) => `语言：${name}`,
 }

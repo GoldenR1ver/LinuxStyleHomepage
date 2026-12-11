@@ -9,5 +9,4 @@
 # 删掉这个文件，页面就回到英文的 /etc/sections。
 work | 工作 | 项目、研究与荣誉 | /home/owner/works
 notes | 笔记 | 四个书架上的阅读笔记 | /home/owner/notes
-log | 记录 | 这台机器是怎么搭起来的 | /home/owner
 about | 关于 | 个人陈述、简历与联系方式 | /home/owner

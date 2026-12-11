@@ -18,7 +18,6 @@ Reading this page
   home                      the front page; every row is a link
   open work                 projects, research and honors
   open notes                reading notes, one click per note
-  open log                  how this machine was built
   open about                the longer statement, CV and contact
   index                     the map of the sections and their directories
 

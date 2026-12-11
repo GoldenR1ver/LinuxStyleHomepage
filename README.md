@@ -1,6 +1,6 @@
 # home
 
-一个用终端读的个人主页。打开就是一个访客会话：先打印个人陈述、照片和四个可点的栏目，提示符在页面下方等待。`hello` 是一个真正可执行的脚本（`/usr/local/bin/hello`），运行它先回显 `Hello, World!`，再拉起这张首页。`help` 给短列表，`help all` 给完整指南。`ls`、`cat`、`grep`、`find` 打开文件，`wget` 下载，`vim` 编辑访客留言。构建产物是一个静态站，可以放在 GitHub Pages 上。
+一个用终端读的个人主页。打开就是一个访客会话：先打印个人陈述、照片和三个可点的栏目，提示符在页面下方等待。`hello` 是一个真正可执行的脚本（`/usr/local/bin/hello`），运行它先回显 `Hello, World!`，再拉起这张首页。`help` 给短列表，`help all` 给完整指南。`ls`、`cat`、`grep`、`find` 打开文件，`wget` 下载，`vim` 编辑访客留言。构建产物是一个静态站，可以放在 GitHub Pages 上。
 
 ```bash
 npm install
@@ -22,6 +22,7 @@ content/etc/sections        栏目表：id | label | note | path
 content/etc/landing         首页：照片、名字、一句身份、个人陈述
 content/usr/local/bin/hello 可执行脚本：回显 Hello World，再拉起首页
 content/home/owner/works/index.txt  工作页的顺序：current / archive
+content/home/owner/works/honors.txt 荣誉：标题 | 说明，一行一条
 ```
 
 `packages/core/src/site/pages.ts` 只负责“读文件、拼出页面模型”，`packages/web/src/ui/pageview.ts` 只负责“把模型画成版面”。所以加一个栏目是数据改动：
@@ -31,6 +32,8 @@ content/home/owner/works/index.txt  工作页的顺序：current / archive
 3. 刷新：`home` 页面和 `open journal` 都会出现它。没有专门渲染器的栏目会按目录自动列成一页。
 
 `home` 的每个栏目是一行大号字；点一行进栏目，点一条进正文，从首页到任何一页不超过三次操作。`/etc/sections`、`/etc/landing` 和 `works/index.txt` 里的 `PLACEHOLDER` 注释标出了应该增删的位置；首页底部那行灰字是同一个提示在页面上的样子。
+
+荣誉有两个来源：项目或论文 `about.log` 里的 `[Award]:` 会自动列进工作页的“荣誉”栏；背后没有项目的奖（奖学金、竞赛奖）写在 `works/honors.txt`，一行一条 `标题 | 说明`。中文版放一份 `honors.txt.zh` 即可。
 
 ---
 
@@ -75,7 +78,6 @@ help                  # 短列表
 help all              # 完整指南（分页器）
 work                  # 荣誉、当前项目、归档、研究
 notes                 # 笔记索引：每个架子一栏，点一条直达
-log                   # 开发记录
 about                 # 长一点的陈述、CV、联系方式
 open <id>             # 按 /etc/sections 里的 id 打开任意栏目
 ls -l /home/owner     # -n 关掉图标，-a 显示隐藏文件
@@ -85,7 +87,7 @@ md about.md           # 在浏览器里渲染 Markdown
 pdf me.pdf            # 在浏览器里打开 PDF
 ```
 
-页面里的 `q` 或 `Esc` 关闭，`1`–`4` 直接换栏目，`open <id>` 在任何页面都能换栏目。
+页面里的 `q` 或 `Esc` 关闭，`1`–`3` 直接换栏目，`open <id>` 在任何页面都能换栏目。
 
 ### 账户与权限
 

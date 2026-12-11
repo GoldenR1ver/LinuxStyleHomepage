@@ -291,7 +291,7 @@ function metaCommands(all: CommandSpec[]): CommandSpec[] {
             ['ls', 'list this directory'],
             ['cat', 'read a file'],
             ['cd', 'move'],
-            ['open', 'work / notes / log / about'],
+            ['open', 'work / notes / about'],
             ['home', 'the front page'],
             ['vim', 'write a note'],
             ['mail', 'send it'],
@@ -317,14 +317,13 @@ Type 'home' for the front page; every numbered row is clickable.
   home        the statement and the index
   work        honors, current work, archive, research
   notes       reading notes, one click per note
-  log         how this machine was built
   about       the longer statement, CV and contact
   index       the map of the sections and the directories behind them
 
 Keys
   q           close a page or this guide
   space / b   page down / up in this guide
-  1-4         switch column while a page is open
+  1-3         switch column while a page is open
   Ctrl-b then % or "   split the pane
 
 Type 'help <command>' for one entry, 'man <command>' for the long form.\x1b[0m`

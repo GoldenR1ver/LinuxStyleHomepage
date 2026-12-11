@@ -139,17 +139,6 @@ export const siteCommands: CommandSpec[] = [
     },
   },
   {
-    name: 'log',
-    group: 'site',
-    summary: 'the development log',
-    usage: 'log',
-    manual: 'Open the log section: how this machine was built, in Chinese and English.',
-    run(ctx) {
-      const page = openSection(ctx.rt, ctx.user, 'log')
-      return { code: 0, stage: { kind: 'page', title: page.title, page } }
-    },
-  },
-  {
     name: 'about',
     group: 'site',
     summary: 'the statement and CV',

@@ -60,7 +60,7 @@ export interface PageBlock {
 export interface PageModel {
   format: 'front' | 'index' | 'article'
   /** A class the stylesheet may key off; it changes the measure, not the words. */
-  variation?: 'home' | 'work' | 'notes' | 'log' | 'about'
+  variation?: 'home' | 'work' | 'notes' | 'about'
   kicker?: string
   title: string
   standfirst?: string[]
@@ -224,13 +224,11 @@ export function readSections(rt: Runtime, user: User): SiteSection[] {
       ? [
           { id: 'work', label: '工作', note: '项目、研究与荣誉', path: `${owner}/works` },
           { id: 'notes', label: '笔记', note: '阅读笔记', path: `${owner}/notes` },
-          { id: 'log', label: '记录', note: '这台机器是如何搭起来的', path: owner },
           { id: 'about', label: '关于', note: '个人陈述、简历与联系方式', path: owner },
         ]
       : [
           { id: 'work', label: 'Work', note: 'projects, research and honors', path: `${owner}/works` },
           { id: 'notes', label: 'Notes', note: 'reading notes', path: `${owner}/notes` },
-          { id: 'log', label: 'Log', note: 'how this machine was built', path: owner },
           { id: 'about', label: 'About', note: 'statement, CV and contact', path: owner },
         ]
 
@@ -443,6 +441,31 @@ function parseWorkIndex(value: string): { group: string; name: string }[] {
   return rows
 }
 
+/**
+ * `works/honors.txt`, one honor per line:
+ *
+ *     title | note
+ *
+ * These are the awards that have no project behind them — a scholarship, a
+ * prize for a course. An `[Award]` inside a project's about.log still lists
+ * itself, so a paper's prize belongs there; this file is the short list the
+ * owner writes by hand. A Chinese reader gets `honors.txt.zh` when it exists.
+ */
+function honoursFromFile(rt: Runtime, user: User, root: string): PageLink[] {
+  const source = localizedText(rt.fs, user, `${root}/honors.txt`, rt.locale) ?? ''
+  const out: PageLink[] = []
+  for (const raw of source.split('\n')) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const parts = line.split('|').map((part) => part.trim())
+    const title = parts[0] ?? ''
+    if (!title) continue
+    const note = parts.slice(1).join(' · ')
+    out.push({ title: excerpt(title, 160), note: note || undefined })
+  }
+  return out
+}
+
 function buildWork(rt: Runtime, user: User, section: SiteSection): PageModel {
   const t = strings(rt.locale)
   const root = section.path
@@ -486,6 +509,8 @@ function buildWork(rt: Runtime, user: User, section: SiteSection): PageModel {
       command: `work ${arg(dir)}`,
     })
   }
+  // Awards with no project behind them, written in one short file.
+  honours.push(...honoursFromFile(rt, user, root))
   for (const dir of researchDirs) {
     const body = text(rt.fs, user, `${dir}/about.log`)
     if (!body) continue
@@ -753,45 +778,8 @@ function buildNotes(rt: Runtime, user: User, section: SiteSection): PageModel {
 }
 
 /* ------------------------------------------------------------------ */
-/* log and about                                                       */
+/* about                                                               */
 /* ------------------------------------------------------------------ */
-
-function buildLog(rt: Runtime, user: User, section: SiteSection): PageModel {
-  const t = strings(rt.locale)
-  const owner = publicHome(rt.site)
-  const dir = isDir(rt.fs, user, `${section.path}/log`) ? `${section.path}/log` : section.path
-  const found = names(rt.fs, user, dir).filter((name) => /^development-log.*\.md$/i.test(name))
-  const links: PageLink[] = []
-  for (const name of found) {
-    const path = `${dir}/${name}`
-    const body = text(rt.fs, user, path) ?? ''
-    const prose = paragraphs(body)
-    // The first paragraph is the title and its rule; the introduction is the
-    // paragraph below it.
-    const first = prose[1] ?? prose[0] ?? ''
-    links.push({
-      title: /\.en\.md$/i.test(name) ? t.developmentLogEnglish : t.developmentLog,
-      meta: /\.en\.md$/i.test(name) ? t.english : t.chinese,
-      note: first ? excerpt(first, 170) : undefined,
-      command: `md ${arg(path)}`,
-    })
-  }
-  if (!links.length && isFile(rt.fs, user, `${owner}/README.md`)) {
-    links.push({ title: 'README', meta: 'MD', command: `md ${arg(`${owner}/README.md`)}` })
-  }
-  return {
-    format: 'index',
-    variation: 'log',
-    kicker: t.logKicker,
-    title: section.label,
-    standfirst: section.note ? [section.note] : undefined,
-    meta: [t.entryCount(links.length)],
-    groups: links.length ? [{ label: t.entries, links }] : [],
-    nav: navOf(readSections(rt, user)),
-    footer: [{ title: t.returnFront, command: 'home' }],
-    placeholder: t.writeLog,
-  }
-}
 
 function buildAbout(rt: Runtime, user: User, section: SiteSection): PageModel {
   const t = strings(rt.locale)
@@ -952,7 +940,6 @@ export function openSection(rt: Runtime, user: User, id: string): PageModel {
   }
   if (section.id === 'work') return buildWork(rt, user, section)
   if (section.id === 'notes') return buildNotes(rt, user, section)
-  if (section.id === 'log') return buildLog(rt, user, section)
   if (section.id === 'about') return buildAbout(rt, user, section)
   return buildGeneric(rt, user, section)
 }

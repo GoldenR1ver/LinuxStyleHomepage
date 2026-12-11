@@ -46,7 +46,7 @@ export const site: SiteConfig = {
   hostname: 'yujiang',
   owner: 'owner',
   title: 'Yujiang Adam Li\'s Homepage',
-  titleZh: '李宇江的个人主页',
+  titleZh: '李禹江的个人主页',
   email: '2529319808@qq.com',
   // Formspree endpoint, confirmed. Empty means mail push only stages the letter.
   // Guests need no account: the browser POSTs JSON here and the form's own

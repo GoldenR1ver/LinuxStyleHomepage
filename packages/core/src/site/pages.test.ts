@@ -10,7 +10,6 @@ const files = {
   '/etc/sections':
     'work | Work | projects | /home/owner/works\n' +
     'notes | Notes | reading | /home/owner/notes\n' +
-    'log | Log | built | /home/owner\n' +
     'about | About | statement | /home/owner\n',
   '/etc/motd': 'A student.\n\nA second paragraph.\n\nType \'index\' for the map.\n',
   '/home/owner/works/index.txt': 'current | Alpha\narchive | Beta\n',
@@ -37,7 +36,37 @@ describe('the site pages', () => {
     expect(page.title).toBe('Yujiang Adam Li')
     expect(page.meta).toEqual(['Computer science'])
     expect(page.standfirst).toHaveLength(2)
-    expect(page.sections?.map((section) => section.id)).toEqual(['work', 'notes', 'log', 'about'])
+    expect(page.sections?.map((section) => section.id)).toEqual(['work', 'notes', 'about'])
+  })
+
+  it('lists the awards in honors.txt beside the ones found in about.log', () => {
+    const { rt } = boot({
+      user: ownerUser,
+      files: {
+        ...files,
+        '/home/owner/works/honors.txt':
+          '# awards with no project behind them\n' +
+          "Nanjing University People's Scholarship, Third Class\n" +
+          "Nanjing University People's Scholarship for Research and Competition | 2024\n",
+        '/home/owner/works/honors.txt.zh':
+          '南京大学人民奖学金三等奖\n南京大学人民奖学金科研竞赛奖 | 2024\n',
+      },
+    })
+    const page = openSection(rt, ownerUser, 'work')
+    const honors = page.groups?.find((group) => group.label === 'Honors')
+    expect(honors?.links.map((link) => link.title)).toEqual([
+      'Best paper.',
+      "Nanjing University People's Scholarship, Third Class",
+      "Nanjing University People's Scholarship for Research and Competition",
+    ])
+    expect(honors?.links[1]?.note).toBeUndefined()
+    expect(honors?.links[2]?.note).toBe('2024')
+
+    rt.locale = 'zh'
+    const zh = openSection(rt, ownerUser, 'work')
+    const zhHonors = zh.groups?.find((group) => group.label === '荣誉')
+    expect(zhHonors?.links.map((link) => link.title)).toContain('南京大学人民奖学金三等奖')
+    expect(zhHonors?.links.map((link) => link.title)).toContain('南京大学人民奖学金科研竞赛奖')
   })
 
   it('honours the .index, so a current work is not filed as an archive', () => {

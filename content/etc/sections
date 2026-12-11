@@ -10,10 +10,9 @@
 # directory; the front page, the masthead and `open <id>` read this file, and
 # a section without a dedicated renderer lists whatever its directory holds.
 #
-# PLACEHOLDER — the next column (Journal) belongs here, between Log and About:
+# PLACEHOLDER — the next column (Journal) belongs here, between Notes and About:
 #   journal | Journal | notes from the week | /home/owner/journal
 # Create content/home/owner/journal/, put .md files in it, and it appears.
 work | Work | projects, research, honors | /home/owner/works
 notes | Notes | reading notes, in four shelves | /home/owner/notes
-log | Log | how this machine was built | /home/owner
 about | About | statement, CV and contact | /home/owner

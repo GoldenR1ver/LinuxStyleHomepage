@@ -1,0 +1,11 @@
+# /home/owner/works/honors.txt — honors that are not tied to a project.
+#
+# One per line:   title | note
+#   title  the award, printed as the row
+#   note   one grey line under it; leave it out when there is nothing to add
+#
+# An award written in a project's about.log is listed by itself, so a paper's
+# prize belongs there. This file is for the awards that have no project behind
+# them, such as a scholarship.
+Nanjing University People's Scholarship, Third Class
+Nanjing University People's Scholarship for Research and Competition
